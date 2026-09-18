@@ -1,0 +1,46 @@
+name: test_flutter
+description: "Rani Hna - تطبيق خدمات متكامل."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.9.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  smooth_page_indicator: ^1.1.0
+  http: ^1.2.0
+  shared_preferences: ^2.2.2
+  audioplayers: ^5.2.1
+  device_info_plus: ^10.1.0
+  package_info_plus: ^8.0.0
+  share_plus: ^10.0.0
+  url_launcher: ^6.3.0
+  cached_network_image: ^3.3.1
+  intl: ^0.19.0
+  image_picker: ^1.1.2
+  path_provider: ^2.1.4
+  http_parser: ^4.0.2
+  dio: ^5.7.0
+  video_thumbnail: ^0.5.3
+  video_player: ^2.9.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.13.1
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/images/logo.png"
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/images/logo.png"
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
