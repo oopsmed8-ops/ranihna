@@ -14,8 +14,15 @@ workflows:
       - name: Install pods
         script: |
           find . -name "Podfile" -execdir pod install \;
-      - name: Flutter build ipa
+      - name: Flutter build ios (no codesign)
         script: |
-          flutter build ipa --release --no-codesign
+          flutter build ios --release --no-codesign
+      - name: Create Payload and IPA
+        script: |
+          cd build/ios/iphoneos
+          mkdir Payload
+          cp -r Runner.app Payload/
+          zip -r Runner.ipa Payload
+          ls -la Runner.ipa
     artifacts:
-      - build/ios/ipa/*.ipa
+      - build/ios/iphoneos/Runner.ipa
