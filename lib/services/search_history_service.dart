@@ -2,40 +2,80 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class SearchHistoryService {
   static const _key = 'search_history';
-  static const _maxItems = 10;
+  static const _maxItems = 12; // ✅ زدت العدد قليلاً
 
+  /// جلب السجل
   static Future<List<String>> getHistory() async {
-    final p = await SharedPreferences.getInstance();
-    return p.getStringList(_key) ?? [];
+    try {
+      final p = await SharedPreferences.getInstance();
+      return p.getStringList(_key) ?? [];
+    } catch (_) {
+      return [];
+    }
   }
 
+  /// إضافة كلمة — مع تجاهل التكرار والفراغات
   static Future<void> add(String query) async {
     final q = query.trim();
-    if (q.isEmpty) return;
+    // ✅ تجاهل الكلمات القصيرة جداً
+    if (q.length < 2) return;
 
-    final p = await SharedPreferences.getInstance();
-    final list = p.getStringList(_key) ?? [];
+    try {
+      final p = await SharedPreferences.getInstance();
+      final list = p.getStringList(_key) ?? [];
 
-    // إزالة التكرار
-    list.removeWhere((e) => e.toLowerCase() == q.toLowerCase());
-    list.insert(0, q);
+      // ✅ إزالة التكرار (case-insensitive + normalized)
+      final normalizedQ = _normalize(q);
+      list.removeWhere((e) => _normalize(e) == normalizedQ);
 
-    if (list.length > _maxItems) {
-      list.removeRange(_maxItems, list.length);
-    }
+      list.insert(0, q);
 
-    await p.setStringList(_key, list);
+      if (list.length > _maxItems) {
+        list.removeRange(_maxItems, list.length);
+      }
+
+      await p.setStringList(_key, list);
+    } catch (_) {}
   }
 
+  /// حذف عنصر واحد
   static Future<void> remove(String query) async {
-    final p = await SharedPreferences.getInstance();
-    final list = p.getStringList(_key) ?? [];
-    list.removeWhere((e) => e == query);
-    await p.setStringList(_key, list);
+    try {
+      final p = await SharedPreferences.getInstance();
+      final list = p.getStringList(_key) ?? [];
+      list.removeWhere((e) => e == query);
+      await p.setStringList(_key, list);
+    } catch (_) {}
   }
 
+  /// مسح الكل
   static Future<void> clear() async {
-    final p = await SharedPreferences.getInstance();
-    await p.remove(_key);
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.remove(_key);
+    } catch (_) {}
+  }
+
+  /// ✅ فلترة السجل حسب نص البحث
+  static List<String> filterHistory(List<String> history, String query) {
+    if (query.trim().isEmpty) return history;
+    final q = _normalize(query);
+    return history.where((h) => _normalize(h).contains(q)).toList();
+  }
+
+  /// ✅ تطبيع النص العربي (إزالة التشكيل + توحيد الألف)
+  static String _normalize(String text) {
+    return text
+        .toLowerCase()
+        .trim()
+        // إزالة التشكيل
+        .replaceAll(RegExp(r'[\u064B-\u065F\u0670]'), '')
+        // توحيد الألف
+        .replaceAll(RegExp(r'[أإآ]'), 'ا')
+        // توحيد الهمزة
+        .replaceAll('ئ', 'ي')
+        .replaceAll('ؤ', 'و')
+        // توحيد التاء المربوطة
+        .replaceAll('ة', 'ه');
   }
 }

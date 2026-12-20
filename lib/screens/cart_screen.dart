@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/app_strings.dart';
 import '../core/tracking_manager.dart';
 import '../models/cart_item_model.dart';
 import '../services/cart_service.dart';
@@ -46,7 +47,7 @@ class _CartScreenState extends State<CartScreen> {
     if (res['success'] != true) {
       setState(() {
         _loading = false;
-        _error = 'تعذّر تحميل السلة';
+        _error = AppStrings.cartLoadFailed;
       });
       return;
     }
@@ -77,7 +78,7 @@ class _CartScreenState extends State<CartScreen> {
     if (res['success'] == true) {
       _load();
     } else {
-      _snack(res['message']?.toString() ?? 'فشل التحديث');
+      _snack(res['message']?.toString() ?? AppStrings.cartUpdateFailed);
     }
   }
 
@@ -87,17 +88,17 @@ class _CartScreenState extends State<CartScreen> {
       builder: (_) => AlertDialog(
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20)),
-        title: const Text('إزالة من السلة'),
-        content: Text('إزالة "${item.name}" من السلة؟'),
+        title: Text(AppStrings.removeFromCart),
+        content: Text(AppStrings.t('إزالة \"${item.name}\" من السلة؟', 'Remove \"${item.name}\" from the cart?', 'Retirer \"${item.name}\" du panier ?')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('إلغاء'),
+            child: Text(AppStrings.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
             style: TextButton.styleFrom(foregroundColor: AppColors.error),
-            child: const Text('إزالة'),
+            child: Text(AppStrings.remove),
           ),
         ],
       ),
@@ -112,10 +113,10 @@ class _CartScreenState extends State<CartScreen> {
     if (!mounted) return;
 
     if (res['success'] == true) {
-      _snack('✅ أُزيل من السلة');
+      _snack('✅ ${AppStrings.cartRemoved}');
       _load();
     } else {
-      _snack(res['message']?.toString() ?? 'فشل الحذف');
+      _snack(res['message']?.toString() ?? AppStrings.cartDeleteFailed);
     }
   }
 
@@ -127,17 +128,17 @@ class _CartScreenState extends State<CartScreen> {
       builder: (_) => AlertDialog(
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20)),
-        title: const Text('تفريغ السلة'),
-        content: const Text('هل أنت متأكد من حذف كل المنتجات؟'),
+        title: Text(AppStrings.clearCart),
+        content: Text(AppStrings.clearCartQuestion),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('إلغاء'),
+            child: Text(AppStrings.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
             style: TextButton.styleFrom(foregroundColor: AppColors.error),
-            child: const Text('تفريغ'),
+            child: Text(AppStrings.clearCartAction),
           ),
         ],
       ),
@@ -149,10 +150,10 @@ class _CartScreenState extends State<CartScreen> {
     if (!mounted) return;
 
     if (res['success'] == true) {
-      _snack('✅ تم تفريغ السلة');
+      _snack('✅ ${AppStrings.cartCleared}');
       _load();
     } else {
-      _snack(res['message']?.toString() ?? 'فشل');
+      _snack(res['message']?.toString() ?? AppStrings.genericFailure);
     }
   }
 
@@ -161,7 +162,7 @@ class _CartScreenState extends State<CartScreen> {
     if (_checkingOut) return;
 
     TrackingManager.trackClick(
-        'cart_checkout', 'إتمام الطلب', 'CartScreen');
+        'cart_checkout', AppStrings.checkout, 'CartScreen');
 
     setState(() => _checkingOut = true);
 
@@ -200,15 +201,15 @@ class _CartScreenState extends State<CartScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('🛒 سلتي'),
+        title: Text('🛒 ${AppStrings.t('سلتي','My cart','Mon panier')}'),
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         actions: [
           if (_items.isNotEmpty)
             IconButton(
-              tooltip: 'تفريغ',
+              tooltip: AppStrings.clearCartAction,
               icon: const Icon(Icons.delete_sweep_rounded),
               onPressed: _clearCart,
             ),
@@ -238,10 +239,10 @@ class _CartScreenState extends State<CartScreen> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
-        children: const [
-          SizedBox(height: 120),
+        children: [
+          const SizedBox(height: 120),
           AppEmpty(
-            message: '🛒 سلتك فارغة\nأضف منتجات لتبدأ',
+            message: '🛒 ${AppStrings.emptyCart}\n${AppStrings.addProductsToStart}',
             icon: Icons.shopping_cart_outlined,
           ),
         ],

@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
-import '../../theme/app_colors.dart';
+import '../core/app_strings.dart';
 import '../../theme/app_radius.dart';
-import '../../theme/app_text_styles.dart';
 
 class SmallServiceTile extends StatelessWidget {
   final String title;
   final IconData icon;
   final Color color;
   final VoidCallback onTap;
+  final String? subtitle;
+  final bool showArrow;
 
   const SmallServiceTile({
     super.key,
@@ -15,51 +16,88 @@ class SmallServiceTile extends StatelessWidget {
     required this.icon,
     required this.color,
     required this.onTap,
+    this.subtitle,
+    this.showArrow = true,
   });
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Material(
-      color: AppColors.surface,
+      color: cs.surface,
       borderRadius: BorderRadius.circular(AppRadius.md),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: onTap,
+        splashColor: color.withValues(alpha: .08),
+        highlightColor: color.withValues(alpha: .04),
         child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 10,
-            vertical: 10,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(
+              color: cs.outlineVariant.withValues(alpha: isDark ? .35 : .55),
+            ),
           ),
           child: Row(
             children: [
+              // Icon container
               Container(
-                width: 34,
-                height: 34,
+                width: 38,
+                height: 38,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(10),
+                  color: color.withValues(alpha: isDark ? .18 : .12),
+                  borderRadius: BorderRadius.circular(11),
                 ),
-                child: Icon(icon, color: color, size: 18),
+                child: Icon(icon, color: color, size: 19),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
+
+              // Title + optional subtitle
               Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.title.copyWith(fontSize: 12.5),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: cs.onSurface,
+                        height: 1.2,
+                      ),
+                    ),
+                    if (subtitle != null && subtitle!.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: cs.onSurfaceVariant,
+                          height: 1.2,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              const Icon(
-                Icons.chevron_left_rounded,
-                color: AppColors.textHint,
-                size: 18,
-              ),
+
+              // Arrow
+              if (showArrow)
+                Icon(
+                  Icons.chevron_left_rounded,
+                  color: cs.onSurfaceVariant.withValues(alpha: .7),
+                  size: 20,
+                ),
             ],
           ),
         ),

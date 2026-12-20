@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../models/product_model.dart';
-import '../../theme/app_colors.dart';
+import '../../core/app_strings.dart';
 import '../../theme/app_radius.dart';
-import '../../theme/app_shadows.dart';
-import '../../theme/app_text_styles.dart';
 
 class ProductCard extends StatelessWidget {
   final ProductModel product;
@@ -14,114 +12,52 @@ class ProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return SizedBox(
-      width: 160,
+      width: 168,
       child: Material(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(18),
         child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
+          borderRadius: BorderRadius.circular(18),
           onTap: onTap,
           child: Container(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-              boxShadow: AppShadows.soft,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: cs.outlineVariant.withValues(alpha: isDark ? .3 : .5),
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ClipRRect(
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(AppRadius.lg),
-                  ),
-                  child: SizedBox(
-                    height: 130,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        product.imageUrl.isEmpty
-                            ? _placeholder()
-                            : CachedNetworkImage(
-                                imageUrl: product.imageUrl,
-                                fit: BoxFit.cover,
-                                placeholder: (_, __) => Container(
-                                  color: AppColors.surfaceAlt,
-                                  child: const Center(
-                                    child: SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(
-                                          strokeWidth: 2),
-                                    ),
-                                  ),
-                                ),
-                                errorWidget: (_, __, ___) => _placeholder(),
-                              ),
-                        if (product.isFeatured)
-                          Positioned(
-                            top: 8,
-                            right: 8,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: Colors.amber,
-                                borderRadius:
-                                    BorderRadius.circular(AppRadius.pill),
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.star_rounded,
-                                      color: Colors.white, size: 10),
-                                  SizedBox(width: 2),
-                                  Text('مميز',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w700,
-                                      )),
-                                ],
-                              ),
-                            ),
-                          ),
-                        if (!product.inStock)
-                          Container(
-                            color: Colors.black.withValues(alpha: 0.45),
-                            alignment: Alignment.center,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: AppColors.error,
-                                borderRadius:
-                                    BorderRadius.circular(AppRadius.pill),
-                              ),
-                              child: const Text('نفذ',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                  )),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+                // ═══ Image Section ═══
+                _buildImageSection(context, cs, isDark),
+
+                // ═══ Details Section ═══
                 Padding(
-                  padding: const EdgeInsets.all(10),
+                  padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      // Name
                       Text(
-                        product.name,
+                        product.name.isEmpty ? '—' : product.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.title.copyWith(fontSize: 13),
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: cs.onSurface,
+                          height: 1.3,
+                        ),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 4),
+
+                      // Description
                       SizedBox(
                         height: 26,
                         child: Text(
@@ -130,16 +66,48 @@ class ProductCard extends StatelessWidget {
                               : product.description,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.caption
-                              .copyWith(fontSize: 10.5, height: 1.3),
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            height: 1.3,
+                            color: cs.onSurfaceVariant,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '${product.price.toStringAsFixed(0)} DA',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.price.copyWith(fontSize: 14),
+                      const SizedBox(height: 8),
+
+                      // Price + Arrow
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${product.price.toStringAsFixed(0)} DA',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w900,
+                                color: isDark
+                                    ? const Color(0xFF81C784)
+                                    : const Color(0xFF2E7D32),
+                              ),
+                            ),
+                          ),
+                          Container(
+                            width: 26,
+                            height: 26,
+                            decoration: BoxDecoration(
+                              color: cs.primary.withValues(alpha: .12),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            alignment: Alignment.center,
+                            child: Icon(
+                              Icons.arrow_forward_rounded,
+                              size: 14,
+                              color: cs.primary,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -152,12 +120,129 @@ class ProductCard extends StatelessWidget {
     );
   }
 
-  Widget _placeholder() {
+  // ============================================================
+  // Image Section
+  // ============================================================
+  Widget _buildImageSection(BuildContext context, ColorScheme cs, bool isDark) {
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+      child: SizedBox(
+        height: 130,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Image
+            product.imageUrl.isEmpty
+                ? _placeholder(cs)
+                : CachedNetworkImage(
+                    imageUrl: product.imageUrl,
+                    fit: BoxFit.cover,
+                    placeholder: (_, __) => Container(
+                      color: cs.surfaceContainerHighest,
+                      child: Center(
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: cs.primary,
+                          ),
+                        ),
+                      ),
+                    ),
+                    errorWidget: (_, __, ___) => _placeholder(cs),
+                  ),
+
+            // Featured badge
+            if (product.isFeatured)
+              PositionedDirectional(
+                top: 8,
+                end: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: isDark
+                          ? [const Color(0xFFFFB74D), const Color(0xFFFF8A65)]
+                          : [const Color(0xFFFFC107), const Color(0xFFFF9800)],
+                    ),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.star_rounded,
+                        color: Colors.white,
+                        size: 11,
+                      ),
+                      const SizedBox(width: 3),
+                      Flexible(child: Text(
+                        AppStrings.t('مميز', 'Featured', 'Vedette'), maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      )),
+                    ],
+                  ),
+                ),
+              ),
+
+            // Out of stock overlay
+            if (!product.inStock)
+              Container(
+                color: Colors.black.withValues(alpha: isDark ? .55 : .45),
+                alignment: Alignment.center,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.error,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.block_rounded,
+                        color: Colors.white,
+                        size: 12,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(child: Text(
+                        AppStrings.t('نفد المخزون', 'Out of stock', 'Rupture'), maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      )),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _placeholder(ColorScheme cs) {
     return Container(
-      color: AppColors.surfaceAlt,
+      color: cs.surfaceContainerHighest,
       alignment: Alignment.center,
-      child: const Icon(Icons.image_outlined,
-          color: AppColors.textHint, size: 32),
+      child: Icon(
+        Icons.image_outlined,
+        color: cs.onSurfaceVariant.withValues(alpha: .5),
+        size: 32,
+      ),
     );
   }
 }

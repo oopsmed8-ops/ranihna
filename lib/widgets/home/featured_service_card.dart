@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../theme/app_colors.dart';
+import '../../core/app_strings.dart';
 import '../../theme/app_radius.dart';
-import '../../theme/app_shadows.dart';
-import '../../theme/app_text_styles.dart';
 
 class FeaturedServiceCard extends StatefulWidget {
   final String title;
@@ -40,9 +38,10 @@ class _FeaturedServiceCardState extends State<FeaturedServiceCard>
       vsync: this,
       duration: const Duration(milliseconds: 120),
     );
-    _scale = Tween<double>(begin: 1.0, end: 0.95).animate(
-      CurvedAnimation(parent: _ctrl, curve: Curves.easeOut),
-    );
+    _scale = Tween<double>(
+      begin: 1.0,
+      end: 0.96,
+    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOut));
   }
 
   @override
@@ -53,10 +52,13 @@ class _FeaturedServiceCardState extends State<FeaturedServiceCard>
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return ScaleTransition(
       scale: _scale,
       child: Material(
-        color: AppColors.surface,
+        color: cs.surface,
         borderRadius: BorderRadius.circular(AppRadius.lg),
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -68,71 +70,60 @@ class _FeaturedServiceCardState extends State<FeaturedServiceCard>
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppRadius.lg),
-              boxShadow: AppShadows.soft,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  widget.color.withValues(alpha: 0.10),
-                  widget.color.withValues(alpha: 0.02),
-                ],
-              ),
+              color: cs.surface,
               border: Border.all(
-                color: widget.color.withValues(alpha: 0.18),
+                color: widget.color.withValues(alpha: isDark ? .25 : .15),
+                width: 1,
               ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                // ===== Icon + Badge =====
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(10),
+                      width: 44,
+                      height: 44,
+                      alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            widget.color,
-                            Color.lerp(widget.color, Colors.black, 0.25)!,
-                          ],
+                        color: widget.color.withValues(
+                          alpha: isDark ? .18 : .10,
                         ),
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        boxShadow: AppShadows.colored(widget.color),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: widget.color.withValues(
+                            alpha: isDark ? .30 : .20,
+                          ),
+                        ),
                       ),
-                      child: Icon(
-                        widget.icon,
-                        color: Colors.white,
-                        size: 22,
-                      ),
+                      child: Icon(widget.icon, color: widget.color, size: 22),
                     ),
                     const Spacer(),
                     if (widget.badge)
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 3),
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
-                          color: AppColors.error,
-                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                          color: widget.color,
+                          borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
-                          widget.badgeText ?? 'جديد',
+                          widget.badgeText ?? AppStrings.newLabel,
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 9,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.3,
                           ),
                         ),
                       ),
                   ],
                 ),
-
-                const SizedBox(height: 8),
-
-                // ===== Title + Subtitle =====
+                const SizedBox(height: 10),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -141,17 +132,23 @@ class _FeaturedServiceCardState extends State<FeaturedServiceCard>
                       widget.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.title.copyWith(
+                      style: TextStyle(
                         fontSize: 14,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
+                        color: cs.onSurface,
+                        letterSpacing: 0.2,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Text(
                       widget.subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.caption.copyWith(fontSize: 11),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: cs.onSurfaceVariant,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ],
                 ),

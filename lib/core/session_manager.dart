@@ -1,4 +1,5 @@
 import 'package:shared_preferences/shared_preferences.dart';
+import 'api_client.dart';
 import 'constants.dart';
 
 class SessionManager {
@@ -102,6 +103,7 @@ class SessionManager {
 
   // ============ Logout ============
   static Future<void> logout() async {
+    await ApiClient.clearToken();
     final p = await SharedPreferences.getInstance();
     await p.remove(AppConstants.kIsLoggedIn);
     await p.remove(AppConstants.kUserId);

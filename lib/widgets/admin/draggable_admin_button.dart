@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import '../../theme/app_shadows.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class DraggableAdminButton extends StatefulWidget {
   final VoidCallback onTap;
@@ -9,13 +8,13 @@ class DraggableAdminButton extends StatefulWidget {
   const DraggableAdminButton({super.key, required this.onTap});
 
   @override
-  State<DraggableAdminButton> createState() =>
-      _DraggableAdminButtonState();
+  State<DraggableAdminButton> createState() => _DraggableAdminButtonState();
 }
 
 class _DraggableAdminButtonState extends State<DraggableAdminButton> {
   static const String _prefX = 'admin_btn_x';
   static const String _prefY = 'admin_btn_y';
+  static const String _prefSide = 'admin_btn_side';
 
   static const double _btnSize = 56;
   static const double _padding = 12;
@@ -24,6 +23,7 @@ class _DraggableAdminButtonState extends State<DraggableAdminButton> {
   double? _y;
   bool _initialized = false;
   bool _dragging = false;
+  bool _snapToLeft = false;
 
   @override
   void initState() {
@@ -36,11 +36,13 @@ class _DraggableAdminButtonState extends State<DraggableAdminButton> {
       final prefs = await SharedPreferences.getInstance();
       final x = prefs.getDouble(_prefX);
       final y = prefs.getDouble(_prefY);
+      final side = prefs.getBool(_prefSide) ?? false;
 
       if (mounted) {
         setState(() {
           _x = x;
           _y = y;
+          _snapToLeft = side;
           _initialized = true;
         });
       }
@@ -55,6 +57,7 @@ class _DraggableAdminButtonState extends State<DraggableAdminButton> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setDouble(_prefX, _x!);
       await prefs.setDouble(_prefY, _y!);
+      await prefs.setBool(_prefSide, _snapToLeft);
     } catch (_) {}
   }
 
@@ -65,15 +68,10 @@ class _DraggableAdminButtonState extends State<DraggableAdminButton> {
 
   void _onPanUpdate(DragUpdateDetails details, Size screenSize) {
     setState(() {
-      _x = (_x ?? screenSize.width - _btnSize - _padding) +
-          details.delta.dx;
+      _x = (_x ?? screenSize.width - _btnSize - _padding) + details.delta.dx;
       _y = (_y ?? screenSize.height - 180) + details.delta.dy;
 
-      // تقييد الزر داخل الشاشة
-      _x = _x!.clamp(
-        _padding,
-        screenSize.width - _btnSize - _padding,
-      );
+      _x = _x!.clamp(_padding, screenSize.width - _btnSize - _padding);
       _y = _y!.clamp(
         _padding + 60,
         screenSize.height - _btnSize - _padding - 40,
@@ -84,13 +82,12 @@ class _DraggableAdminButtonState extends State<DraggableAdminButton> {
   void _onPanEnd(DragEndDetails details) {
     setState(() => _dragging = false);
 
-    // Snap to nearest side
     final screenSize = MediaQuery.of(context).size;
-    final leftDist = _x ?? 0;
-    final rightDist = screenSize.width - (_x ?? 0) - _btnSize;
-    final snapToLeft = leftDist < rightDist;
+    final centerX = (_x ?? 0) + _btnSize / 2;
+    final snapToLeft = centerX < screenSize.width / 2;
 
     setState(() {
+      _snapToLeft = snapToLeft;
       _x = snapToLeft ? _padding : screenSize.width - _btnSize - _padding;
     });
 
@@ -102,9 +99,20 @@ class _DraggableAdminButtonState extends State<DraggableAdminButton> {
   Widget build(BuildContext context) {
     if (!_initialized) return const SizedBox.shrink();
 
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     final screenSize = MediaQuery.of(context).size;
-    final x = _x ?? (screenSize.width - _btnSize - _padding);
+    final x =
+        _x ?? (_snapToLeft ? _padding : screenSize.width - _btnSize - _padding);
     final y = _y ?? (screenSize.height - 180);
+
+    final accentStart = isDark
+        ? const Color(0xFFFFB74D)
+        : const Color(0xFFF57C00);
+    final accentEnd = isDark
+        ? const Color(0xFFF57C00)
+        : const Color(0xFFE65100);
 
     return Positioned(
       left: x,
@@ -120,39 +128,43 @@ class _DraggableAdminButtonState extends State<DraggableAdminButton> {
         child: AnimatedScale(
           scale: _dragging ? 1.15 : 1.0,
           duration: const Duration(milliseconds: 150),
+          curve: Curves.easeOut,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
+            duration: const Duration(milliseconds: 200),
             width: _btnSize,
             height: _btnSize,
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFFFFB74D),
-                  Color(0xFFF57C00),
-                ],
+                colors: [accentStart, accentEnd],
               ),
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFFFFB74D).withValues(alpha: 
-                      _dragging ? 0.6 : 0.4),
-                  blurRadius: _dragging ? 24 : 16,
+                  color: accentStart.withValues(alpha: _dragging ? 0.55 : 0.35),
+                  blurRadius: _dragging ? 22 : 14,
                   offset: const Offset(0, 6),
-                  spreadRadius: _dragging ? 4 : 0,
+                  spreadRadius: _dragging ? 3 : 0,
                 ),
               ],
               border: Border.all(
-                color: Colors.white.withValues(alpha: 0.5),
-                width: 2,
+                color: cs.surface.withValues(alpha: .9),
+                width: 2.5,
               ),
             ),
-            child: const Center(
+            child: Center(
               child: Icon(
                 Icons.admin_panel_settings_rounded,
-                color: Colors.white,
+                color: cs.surface,
                 size: 28,
+                shadows: [
+                  Shadow(
+                    color: Colors.black.withValues(alpha: .25),
+                    blurRadius: 4,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
               ),
             ),
           ),

@@ -1,24 +1,36 @@
+// lib/screens/delivery_tracking_screen.dart
+
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../core/app_locale.dart';
+import '../core/app_strings.dart';
 import '../core/api_client.dart';
 import '../core/constants.dart';
+import '../core/localized_text.dart';
 import '../core/tracking_manager.dart';
 import '../models/order_model.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_shadows.dart';
-import '../theme/app_text_styles.dart';
 import '../widgets/common/app_error.dart';
 import '../widgets/common/app_loader.dart';
+import 'package:test_flutter/widgets/common/safe_row.dart';
 
+/// ============================================================
+/// DeliveryTrackingScreen — تتبع طلب التوصيل
+/// ============================================================
+///
+/// ✅ v2.0 — order_code فريد + ترجمة كاملة + Dark Mode دقيق
+///           + أيقونات Material + سطر مخصّص للمعرّف (بلا overflow)
 class DeliveryTrackingScreen extends StatefulWidget {
   final OrderModel order;
 
   const DeliveryTrackingScreen({super.key, required this.order});
 
   @override
-  State<DeliveryTrackingScreen> createState() =>
-      _DeliveryTrackingScreenState();
+  State<DeliveryTrackingScreen> createState() => _DeliveryTrackingScreenState();
 }
 
 class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
@@ -33,6 +45,9 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
     _refresh();
   }
 
+  // ============================================================
+  // Refresh
+  // ============================================================
   Future<void> _refresh() async {
     if (!mounted) return;
     setState(() {
@@ -63,6 +78,9 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
     TrackingManager.trackScreen('DeliveryTrackingScreen');
   }
 
+  // ============================================================
+  // Helpers
+  // ============================================================
   int get _currentStep {
     switch (_order.status) {
       case 'pending':
@@ -82,152 +100,27 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
 
   bool get _isCancelled => _order.status == 'cancelled';
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        title: Text('🚚 تتبع الطلب #${_order.id}'),
-        backgroundColor: const Color(0xFF26A69A),
-        foregroundColor: Colors.white,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: _refresh,
-            tooltip: 'تحديث',
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: _loading
-            ? const AppLoader()
-            : _error != null
-                ? AppError(message: _error!, onRetry: _refresh)
-                : RefreshIndicator(
-                    color: const Color(0xFF26A69A),
-                    onRefresh: _refresh,
-                    child: ListView(
-                      padding: const EdgeInsets.all(16),
-                      children: [
-                        _statusCard(),
-                        const SizedBox(height: 20),
-                        if (_isCancelled)
-                          _cancelledCard()
-                        else
-                          _timelineCard(),
-                        const SizedBox(height: 20),
-                        _addressCard(),
-                        const SizedBox(height: 20),
-                        _recipientCard(),
-                        const SizedBox(height: 20),
-                        _itemsCard(),
-                        const SizedBox(height: 20),
-                        _totalCard(),
-                        const SizedBox(height: 20),
-                      ],
-                    ),
-                  ),
-      ),
-    );
+  /// لون التوصيل — متوافق مع الوضعين
+  Color _deliveryColor(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return isDark ? const Color(0xFF4DD0C1) : const Color(0xFF26A69A);
   }
 
-  Widget _statusCard() {
-    final color = _statusColor(_order.status);
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [color, color.withValues(alpha: 0.7)],
-        ),
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        boxShadow: AppShadows.colored(color),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                child: Icon(
-                  _statusIcon(_order.status),
-                  color: Colors.white,
-                  size: 26,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'حالة الطلب',
-                      style: TextStyle(color: Colors.white70, fontSize: 12),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _order.statusLabel,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.calendar_today_rounded,
-                    color: Colors.white, size: 16),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'تاريخ الطلب: ${_formatDate(_order.createdAt)}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Color _statusColor(String status) {
+  Color _statusColor(BuildContext context, String status) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     switch (status) {
       case 'pending':
-        return AppColors.pending;
+        return isDark ? const Color(0xFFFFB74D) : AppColors.pending;
       case 'confirmed':
-        return AppColors.confirmed;
+        return isDark ? const Color(0xFF64B5F6) : AppColors.confirmed;
       case 'processing':
-        return AppColors.processing;
+        return isDark ? const Color(0xFFBA68C8) : AppColors.processing;
       case 'delivered':
-        return AppColors.delivered;
+        return isDark ? const Color(0xFF81C784) : AppColors.delivered;
       case 'cancelled':
-        return AppColors.cancelled;
+        return isDark ? const Color(0xFFEF9A9A) : AppColors.cancelled;
       default:
-        return AppColors.textHint;
+        return Theme.of(context).colorScheme.onSurfaceVariant;
     }
   }
 
@@ -248,47 +141,405 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
     }
   }
 
-  Widget _timelineCard() {
-    const steps = [
-      _StepData(
-        label: 'تم استلام الطلب',
-        description: 'جاري مراجعة الطلب',
-        icon: Icons.receipt_long_rounded,
+  String _statusLabel(String status) {
+    switch (status) {
+      case 'pending':
+        return AppStrings.orderStatusPending;
+      case 'confirmed':
+        return AppStrings.orderStatusConfirmed;
+      case 'processing':
+        return AppStrings.orderStatusProcessing;
+      case 'delivered':
+        return AppStrings.orderStatusDelivered;
+      case 'cancelled':
+        return AppStrings.orderStatusCancelled;
+      default:
+        return status;
+    }
+  }
+
+  void _copyReference() {
+    final ref = _order.displayReference;
+    Clipboard.setData(ClipboardData(text: ref));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: LText(
+          AppStrings.t(
+            '📋 تم نسخ رقم الطلب',
+            '📋 Order reference copied',
+            '📋 Référence copiée',
+          ),
+        ),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppColors.success,
+        duration: const Duration(seconds: 2),
       ),
-      _StepData(
-        label: 'تم التأكيد',
-        description: 'الطلب جاهز للتوصيل',
-        icon: Icons.check_circle_outline_rounded,
+    );
+  }
+
+  // ============================================================
+  // Build
+  // ============================================================
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return Directionality(
+      textDirection: AppLocaleController.instance.direction,
+      child: Scaffold(
+        backgroundColor: scheme.surface,
+        appBar: AppBar(
+          leading: const BackButton(),
+          title: LText(
+            AppStrings.t('تتبع الطلب', 'Track order', 'Suivre la commande'),
+            style: TextStyle(
+              fontWeight: FontWeight.w900,
+              fontSize: 16,
+              color: scheme.onSurface,
+            ),
+          ),
+          backgroundColor: scheme.surface,
+          foregroundColor: scheme.onSurface,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          iconTheme: IconThemeData(color: scheme.onSurface),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(1),
+            child: Container(
+              height: 1,
+              color: scheme.outlineVariant.withValues(alpha: 0.4),
+            ),
+          ),
+          actions: [
+            IconButton(
+              tooltip: AppStrings.t('تحديث', 'Refresh', 'Actualiser'),
+              icon: const Icon(Icons.refresh_rounded),
+              onPressed: _refresh,
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: _loading
+              ? const AppLoader()
+              : _error != null
+              ? AppError(message: _error!, onRetry: _refresh)
+              : RefreshIndicator(
+                  color: _deliveryColor(context),
+                  onRefresh: _refresh,
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      _statusCard(context),
+                      const SizedBox(height: 20),
+                      if (_isCancelled)
+                        _cancelledCard(context)
+                      else
+                        _timelineCard(context),
+                      const SizedBox(height: 20),
+                      _addressCard(context),
+                      const SizedBox(height: 20),
+                      _recipientCard(context),
+                      const SizedBox(height: 20),
+                      _itemsCard(context),
+                      const SizedBox(height: 20),
+                      _totalCard(context),
+                      const SizedBox(height: 20),
+                    ],
+                  ),
+                ),
+        ),
       ),
-      _StepData(
-        label: 'جاري التوصيل',
-        description: 'المندوب في الطريق إليك',
-        icon: Icons.local_shipping_rounded,
-      ),
-      _StepData(
-        label: 'تم التسليم',
-        description: 'وصل الطلب بنجاح',
-        icon: Icons.done_all_rounded,
-      ),
-    ];
+    );
+  }
+
+  // ============================================================
+  // Card Wrapper
+  // ============================================================
+  Widget _baseCard(BuildContext context, {required Widget child}) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: isDark
+            ? scheme.surfaceContainerHighest.withValues(alpha: 0.35)
+            : scheme.surface,
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        boxShadow: AppShadows.soft,
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: isDark ? 0.30 : 0.55),
+        ),
+        boxShadow: isDark ? null : AppShadows.soft,
+      ),
+      child: child,
+    );
+  }
+
+  // ============================================================
+  // Section Title
+  // ============================================================
+  Widget _sectionTitle(BuildContext context, IconData icon, String title) {
+    final scheme = Theme.of(context).colorScheme;
+    final deliveryColor = _deliveryColor(context);
+
+    return Row(
+      children: [
+        Icon(icon, color: deliveryColor, size: 22),
+        const SizedBox(width: 8),
+        LText(
+          title,
+          style: TextStyle(
+            color: scheme.onSurface,
+            fontWeight: FontWeight.w900,
+            fontSize: 14.5,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ============================================================
+  // Status Card
+  // ============================================================
+  Widget _statusCard(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final color = _statusColor(context, _order.status);
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: AlignmentDirectional.topStart,
+          end: AlignmentDirectional.bottomEnd,
+          colors: [
+            color,
+            color.withValues(alpha: isDark ? 0.55 : 0.70),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        boxShadow: isDark ? null : AppShadows.colored(color),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            children: const [
-              Icon(Icons.timeline_rounded,
-                  color: Color(0xFF26A69A), size: 22),
-              SizedBox(width: 8),
-              Text('مراحل الطلب', style: AppTextStyles.h3),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.20),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
+                child: Icon(
+                  _statusIcon(_order.status),
+                  color: Colors.white,
+                  size: 26,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    LText(
+                      AppStrings.t(
+                        'حالة الطلب',
+                        'Order status',
+                        'Statut de la commande',
+                      ),
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    LText(
+                      _statusLabel(_order.status),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.calendar_today_rounded,
+                      color: Colors.white,
+                      size: 16,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${AppStrings.t("التاريخ", "Date", "Date")}: '
+                        '${_formatDate(_order.createdAt)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                // ─── Order reference (بعرض كامل + نسخ) ───
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.20),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.qr_code_rounded,
+                        color: Colors.white,
+                        size: 14,
+                      ),
+                      const SizedBox(width: 8),
+                      LText(
+                        AppStrings.t('رقم الطلب', 'Order ref', 'Réf.'),
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(
+                            _order.displayReference,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.end,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.0,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: _copyReference,
+                          child: const Padding(
+                            padding: EdgeInsets.all(3),
+                            child: Icon(
+                              Icons.copy_rounded,
+                              color: Colors.white,
+                              size: 13,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // Timeline Card
+  // ============================================================
+  Widget _timelineCard(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final deliveryColor = _deliveryColor(context);
+
+    final steps = [
+      _StepData(
+        label: AppStrings.t(
+          'تم استلام الطلب',
+          'Order received',
+          'Commande reçue',
+        ),
+        description: AppStrings.t(
+          'جاري مراجعة الطلب',
+          'Order is under review',
+          'Commande en cours d’examen',
+        ),
+        icon: Icons.receipt_long_rounded,
+      ),
+      _StepData(
+        label: AppStrings.t('تم التأكيد', 'Confirmed', 'Confirmée'),
+        description: AppStrings.t(
+          'الطلب جاهز للتوصيل',
+          'Order is ready for delivery',
+          'La commande est prête à être livrée',
+        ),
+        icon: Icons.check_circle_outline_rounded,
+      ),
+      _StepData(
+        label: AppStrings.t(
+          'جاري التوصيل',
+          'Out for delivery',
+          'En cours de livraison',
+        ),
+        description: AppStrings.t(
+          'المندوب في الطريق إليك',
+          'Courier is on the way',
+          'Le livreur est en route',
+        ),
+        icon: Icons.local_shipping_rounded,
+      ),
+      _StepData(
+        label: AppStrings.t('تم التسليم', 'Delivered', 'Livrée'),
+        description: AppStrings.t(
+          'وصل الطلب بنجاح',
+          'Order delivered successfully',
+          'Commande livrée avec succès',
+        ),
+        icon: Icons.done_all_rounded,
+      ),
+    ];
+
+    return _baseCard(
+      context,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionTitle(
+            context,
+            Icons.timeline_rounded,
+            AppStrings.t(
+              'مراحل الطلب',
+              'Order stages',
+              'Étapes de la commande',
+            ),
           ),
           const SizedBox(height: 20),
           ...List.generate(steps.length, (i) {
@@ -298,10 +549,10 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
             final isPending = i > _currentStep;
 
             final color = isDone
-                ? AppColors.success
+                ? (isDark ? const Color(0xFF81C784) : AppColors.success)
                 : isActive
-                    ? const Color(0xFF26A69A)
-                    : AppColors.border;
+                ? deliveryColor
+                : scheme.outlineVariant;
 
             return IntrinsicHeight(
               child: Row(
@@ -316,8 +567,8 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: isPending
-                              ? AppColors.surfaceAlt
-                              : color.withValues(alpha: 0.15),
+                              ? scheme.surfaceContainerHighest
+                              : color.withValues(alpha: isDark ? 0.20 : 0.15),
                           shape: BoxShape.circle,
                           border: Border.all(
                             color: color,
@@ -325,8 +576,7 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
                           ),
                         ),
                         child: isDone
-                            ? Icon(Icons.check_rounded,
-                                color: color, size: 22)
+                            ? Icon(Icons.check_rounded, color: color, size: 22)
                             : Icon(step.icon, color: color, size: 20),
                       ),
                       if (i < steps.length - 1)
@@ -336,8 +586,10 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
                             margin: const EdgeInsets.symmetric(vertical: 4),
                             decoration: BoxDecoration(
                               color: isDone
-                                  ? AppColors.success
-                                  : AppColors.border,
+                                  ? (isDark
+                                        ? const Color(0xFF81C784)
+                                        : AppColors.success)
+                                  : scheme.outlineVariant,
                               borderRadius: BorderRadius.circular(2),
                             ),
                           ),
@@ -348,7 +600,8 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
                   Expanded(
                     child: Padding(
                       padding: EdgeInsets.only(
-                          bottom: i < steps.length - 1 ? 24 : 0),
+                        bottom: i < steps.length - 1 ? 24 : 0,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -356,7 +609,7 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
                           Row(
                             children: [
                               Flexible(
-                                child: Text(
+                                child: LText(
                                   step.label,
                                   style: TextStyle(
                                     fontSize: 14,
@@ -364,8 +617,8 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
                                         ? FontWeight.w800
                                         : FontWeight.w700,
                                     color: isPending
-                                        ? AppColors.textHint
-                                        : AppColors.textPrimary,
+                                        ? scheme.onSurfaceVariant
+                                        : scheme.onSurface,
                                   ),
                                 ),
                               ),
@@ -373,14 +626,17 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
                                 const SizedBox(width: 8),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: color.withValues(alpha: 0.15),
-                                    borderRadius:
-                                        BorderRadius.circular(999),
+                                    horizontal: 6,
+                                    vertical: 2,
                                   ),
-                                  child: Text(
-                                    'الآن',
+                                  decoration: BoxDecoration(
+                                    color: color.withValues(
+                                      alpha: isDark ? 0.20 : 0.15,
+                                    ),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: LText(
+                                    AppStrings.t('الآن', 'Now', 'Maintenant'),
                                     style: TextStyle(
                                       fontSize: 9,
                                       fontWeight: FontWeight.w800,
@@ -392,13 +648,11 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
                             ],
                           ),
                           const SizedBox(height: 2),
-                          Text(
+                          LText(
                             step.description,
-                            style: AppTextStyles.caption.copyWith(
+                            style: TextStyle(
                               fontSize: 11,
-                              color: isPending
-                                  ? AppColors.textHint
-                                  : AppColors.textSecondary,
+                              color: scheme.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -414,34 +668,65 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
     );
   }
 
-  Widget _cancelledCard() {
+  // ============================================================
+  // Cancelled Card
+  // ============================================================
+  Widget _cancelledCard(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.error.withValues(alpha: 0.08),
+        color: AppColors.error.withValues(alpha: isDark ? 0.14 : 0.08),
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+        border: Border.all(
+          color: AppColors.error.withValues(alpha: isDark ? 0.35 : 0.30),
+        ),
       ),
       child: Column(
         children: [
-          const Icon(Icons.cancel_outlined,
-              color: AppColors.error, size: 60),
+          const Icon(Icons.cancel_outlined, color: AppColors.error, size: 60),
           const SizedBox(height: 12),
-          Text('تم إلغاء الطلب',
-              style: AppTextStyles.h3.copyWith(color: AppColors.error)),
+          LText(
+            AppStrings.t(
+              'تم إلغاء الطلب',
+              'Order cancelled',
+              'Commande annulée',
+            ),
+            style: TextStyle(
+              color: AppColors.error,
+              fontSize: 18,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
           const SizedBox(height: 8),
-          Text(
-            'تم إلغاء هذا الطلب. إذا كنت بحاجة لمزيد من المساعدة، يرجى التواصل مع الدعم.',
+          LText(
+            AppStrings.t(
+              'تم إلغاء هذا الطلب. إذا كنت بحاجة لمزيد من المساعدة، يرجى التواصل مع الدعم.',
+              'This order was cancelled. If you need further help, please contact support.',
+              'Cette commande a été annulée. Si vous avez besoin d’aide, veuillez contacter le support.',
+            ),
             textAlign: TextAlign.center,
-            style: AppTextStyles.caption,
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: 12,
+              height: 1.6,
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _addressCard() {
+  // ============================================================
+  // Address Card
+  // ============================================================
+  Widget _addressCard(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final items = _parseItems(_order.items);
+
     String from = '';
     String to = '';
 
@@ -453,31 +738,24 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
 
     if (from.isEmpty && to.isEmpty) return const SizedBox.shrink();
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        boxShadow: AppShadows.soft,
-      ),
+    return _baseCard(
+      context,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: const [
-              Icon(Icons.route_rounded,
-                  color: Color(0xFF26A69A), size: 22),
-              SizedBox(width: 8),
-              Text('المسار', style: AppTextStyles.h3),
-            ],
+          _sectionTitle(
+            context,
+            Icons.route_rounded,
+            AppStrings.t('المسار', 'Route', 'Itinéraire'),
           ),
           const SizedBox(height: 16),
           if (from.isNotEmpty)
             _addressRow(
+              context,
               icon: Icons.location_on_rounded,
-              label: 'من',
+              label: AppStrings.t('من', 'From', 'De'),
               value: from,
-              color: AppColors.warning,
+              color: isDark ? const Color(0xFFFFB74D) : AppColors.warning,
             ),
           if (from.isNotEmpty && to.isNotEmpty)
             Padding(
@@ -486,36 +764,41 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
                 width: 2,
                 height: 20,
                 decoration: BoxDecoration(
-                  color: AppColors.border,
+                  color: scheme.outlineVariant,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
             ),
           if (to.isNotEmpty)
             _addressRow(
+              context,
               icon: Icons.location_on_outlined,
-              label: 'إلى',
+              label: AppStrings.t('إلى', 'To', 'À'),
               value: to,
-              color: AppColors.success,
+              color: isDark ? const Color(0xFF81C784) : AppColors.success,
             ),
         ],
       ),
     );
   }
 
-  Widget _addressRow({
+  Widget _addressRow(
+    BuildContext context, {
     required IconData icon,
     required String label,
     required String value,
     required Color color,
   }) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.12),
+            color: color.withValues(alpha: isDark ? 0.20 : 0.12),
             borderRadius: BorderRadius.circular(AppRadius.md),
           ),
           child: Icon(icon, color: color, size: 18),
@@ -525,11 +808,19 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label,
-                  style: AppTextStyles.caption.copyWith(fontSize: 11)),
+              LText(
+                label,
+                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11),
+              ),
               const SizedBox(height: 2),
-              Text(value,
-                  style: AppTextStyles.body.copyWith(fontSize: 13)),
+              Text(
+                value,
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ],
           ),
         ),
@@ -537,8 +828,13 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
     );
   }
 
-  Widget _recipientCard() {
+  // ============================================================
+  // Recipient Card
+  // ============================================================
+  Widget _recipientCard(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final items = _parseItems(_order.items);
+
     String name = '';
     String phone = '';
 
@@ -550,23 +846,15 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
 
     if (name.isEmpty && phone.isEmpty) return const SizedBox.shrink();
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        boxShadow: AppShadows.soft,
-      ),
+    return _baseCard(
+      context,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: const [
-              Icon(Icons.person_rounded,
-                  color: Color(0xFF26A69A), size: 22),
-              SizedBox(width: 8),
-              Text('المستلم', style: AppTextStyles.h3),
-            ],
+          _sectionTitle(
+            context,
+            Icons.person_rounded,
+            AppStrings.t('المستلم', 'Recipient', 'Destinataire'),
           ),
           const SizedBox(height: 12),
           if (name.isNotEmpty)
@@ -574,12 +862,21 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
                 children: [
-                  const Icon(Icons.badge_outlined,
-                      size: 16, color: AppColors.textSecondary),
+                  Icon(
+                    Icons.badge_outlined,
+                    size: 16,
+                    color: scheme.onSurfaceVariant,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(name,
-                        style: AppTextStyles.body.copyWith(fontSize: 14)),
+                    child: Text(
+                      name,
+                      style: TextStyle(
+                        color: scheme.onSurface,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -589,12 +886,26 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
                 children: [
-                  const Icon(Icons.phone_outlined,
-                      size: 16, color: AppColors.textSecondary),
+                  Icon(
+                    Icons.phone_outlined,
+                    size: 16,
+                    color: scheme.onSurfaceVariant,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(phone,
-                        style: AppTextStyles.body.copyWith(fontSize: 14)),
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
+                        phone,
+                        textAlign: TextAlign.start,
+                        style: TextStyle(
+                          color: scheme.onSurface,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -604,36 +915,38 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
     );
   }
 
-  Widget _itemsCard() {
+  // ============================================================
+  // Items Card
+  // ============================================================
+  Widget _itemsCard(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final deliveryColor = _deliveryColor(context);
     final items = _parseItems(_order.items);
+
     if (items.isEmpty) return const SizedBox.shrink();
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        boxShadow: AppShadows.soft,
-      ),
+    return _baseCard(
+      context,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: const [
-              Icon(Icons.inventory_2_rounded,
-                  color: Color(0xFF26A69A), size: 22),
-              SizedBox(width: 8),
-              Text('تفاصيل الطرد', style: AppTextStyles.h3),
-            ],
+          _sectionTitle(
+            context,
+            Icons.inventory_2_rounded,
+            AppStrings.t('تفاصيل الطرد', 'Package details', 'Détails du colis'),
           ),
           const SizedBox(height: 12),
-          ...items.map(_itemRow),
+          ...items.map((item) => _itemRow(context, item)),
         ],
       ),
     );
   }
 
-  Widget _itemRow(Map<String, dynamic> item) {
+  Widget _itemRow(BuildContext context, Map<String, dynamic> item) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final deliveryColor = _deliveryColor(context);
     final name = item['name']?.toString() ?? '';
     final qty = item['qty'] ?? 1;
 
@@ -642,68 +955,93 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
       child: Row(
         children: [
           Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color: const Color(0xFF26A69A).withValues(alpha: 0.12),
+              color: deliveryColor.withValues(alpha: isDark ? 0.20 : 0.12),
               borderRadius: BorderRadius.circular(6),
             ),
-            child: Text('×$qty',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF26A69A),
-                )),
+            child: Text(
+              '×$qty',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: deliveryColor,
+              ),
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.body.copyWith(fontSize: 13)),
+            child: Text(
+              name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: scheme.onSurface,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _totalCard() {
+  // ============================================================
+  // Total Card
+  // ============================================================
+  Widget _totalCard(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final deliveryColor = _deliveryColor(context);
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            const Color(0xFF26A69A).withValues(alpha: 0.1),
-            const Color(0xFF26A69A).withValues(alpha: 0.02),
-          ],
+          begin: AlignmentDirectional.topStart,
+          end: AlignmentDirectional.bottomEnd,
+          colors: isDark
+              ? [
+                  deliveryColor.withValues(alpha: 0.18),
+                  deliveryColor.withValues(alpha: 0.05),
+                ]
+              : [
+                  deliveryColor.withValues(alpha: 0.10),
+                  deliveryColor.withValues(alpha: 0.02),
+                ],
         ),
         borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(
-            color: const Color(0xFF26A69A).withValues(alpha: 0.2)),
+          color: deliveryColor.withValues(alpha: isDark ? 0.40 : 0.20),
+        ),
       ),
-      child: Row(
+      child: SafeRow(
         children: [
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: const Color(0xFF26A69A).withValues(alpha: 0.15),
+              color: deliveryColor.withValues(alpha: isDark ? 0.22 : 0.15),
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
-            child: const Icon(Icons.payments_rounded,
-                color: Color(0xFF26A69A), size: 22),
+            child: Icon(Icons.payments_rounded, color: deliveryColor, size: 22),
           ),
           const SizedBox(width: 12),
-          const Text('المبلغ الإجمالي',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+          LText(
+            AppStrings.t('المبلغ الإجمالي', 'Total amount', 'Montant total'),
+            style: TextStyle(
+              color: scheme.onSurface,
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
+            ),
+          ),
           const Spacer(),
           Text(
             '${_order.totalPrice.toStringAsFixed(0)} DA',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w800,
-              color: Color(0xFF26A69A),
+              color: deliveryColor,
             ),
           ),
         ],
@@ -711,14 +1049,15 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
     );
   }
 
+  // ============================================================
+  // Helpers
+  // ============================================================
   List<Map<String, dynamic>> _parseItems(String raw) {
     if (raw.isEmpty) return [];
     try {
       final decoded = jsonDecode(raw);
       if (decoded is List) {
-        return decoded
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
+        return decoded.map((e) => Map<String, dynamic>.from(e as Map)).toList();
       }
     } catch (_) {}
     return [];

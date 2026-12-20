@@ -8,8 +8,7 @@ class DraggableHomeButton extends StatefulWidget {
   const DraggableHomeButton({super.key, required this.onTap});
 
   @override
-  State<DraggableHomeButton> createState() =>
-      _DraggableHomeButtonState();
+  State<DraggableHomeButton> createState() => _DraggableHomeButtonState();
 }
 
 class _DraggableHomeButtonState extends State<DraggableHomeButton> {
@@ -87,7 +86,9 @@ class _DraggableHomeButtonState extends State<DraggableHomeButton> {
     final snapToLeft = leftDist < rightDist;
 
     setState(() {
-      _x = snapToLeft ? _padding : screenSize.width - _btnSize - _padding;
+      _x = snapToLeft
+          ? _padding
+          : screenSize.width - _btnSize - _padding;
     });
 
     HapticFeedback.lightImpact();
@@ -98,9 +99,26 @@ class _DraggableHomeButtonState extends State<DraggableHomeButton> {
   Widget build(BuildContext context) {
     if (!_initialized) return const SizedBox.shrink();
 
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final screenSize = MediaQuery.of(context).size;
     final x = _x ?? _padding;
     final y = _y ?? (screenSize.height - 180);
+
+    // ✅ ألوان متكيفة مع الوضع
+    final gradientColors = isDark
+        ? [
+            const Color(0xFF64B5F6),
+            const Color(0xFF1976D2),
+          ]
+        : [
+            const Color(0xFF1E88E5),
+            const Color(0xFF0D47A1),
+          ];
+
+    final glowColor = isDark
+        ? const Color(0xFF64B5F6)
+        : const Color(0xFF1E88E5);
 
     return Positioned(
       left: x,
@@ -121,18 +139,15 @@ class _DraggableHomeButtonState extends State<DraggableHomeButton> {
             width: _btnSize,
             height: _btnSize,
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFF1E88E5),
-                  Color(0xFF0D47A1),
-                ],
+                colors: gradientColors,
               ),
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFF1E88E5).withValues(
+                  color: glowColor.withValues(
                     alpha: _dragging ? 0.6 : 0.4,
                   ),
                   blurRadius: _dragging ? 24 : 16,
@@ -141,7 +156,7 @@ class _DraggableHomeButtonState extends State<DraggableHomeButton> {
                 ),
               ],
               border: Border.all(
-                color: Colors.white.withValues(alpha: 0.5),
+                color: cs.surface.withValues(alpha: 0.6),
                 width: 2,
               ),
             ),

@@ -6,6 +6,8 @@ import '../core/session_manager.dart';
 import 'onboarding_screen.dart';
 import 'home_screen.dart';
 import 'login_screen.dart';
+import '../services/notification_center_service.dart';
+import '../services/app_sound_service.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -58,30 +60,28 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _bootstrap() async {
-    final started = DateTime.now();
-
-    // ✅ استرجاع الصورة المفقودة (بعد إعادة تشغيل التطبيق)
+    // Real bootstrap: independent preparation runs in parallel and network
+    // work is bounded so a slow server cannot hold the user on splash.
     try {
-      await ImagePickerHelper.retrieveLostImage();
+      await Future.wait<void>([
+        Future(() async { try { await ImagePickerHelper.retrieveLostImage(); } catch (_) {} }),
+        Future(() async { try { await ServerConfig.init(); } catch (_) {} }),
+      ]).timeout(const Duration(seconds: 2));
     } catch (_) {}
 
-    // ✅ تهيئة السيرفر
-    await ServerConfig.init();
-
-    final elapsed = DateTime.now().difference(started).inMilliseconds;
-    final wait = 3700 - elapsed;
-    if (wait > 0) {
-      await Future.delayed(Duration(milliseconds: wait));
-    }
-
     if (!mounted) return;
-
     final firstTime = await SessionManager.isFirstTime();
     final loggedIn = await SessionManager.isLoggedIn();
     if (!mounted) return;
 
     Widget next;
     if (loggedIn && AppConstants.serverUrl.isNotEmpty) {
+      try {
+        await Future.wait([
+          NotificationCenterService.instance.syncFromServer(),
+          NotificationCenterService.instance.checkForNewServerNotifications(force: true),
+        ]).timeout(const Duration(milliseconds: 900));
+      } catch (_) {}
       next = const HomeScreen();
     } else if (firstTime) {
       next = const OnboardingScreen();
@@ -89,12 +89,13 @@ class _SplashScreenState extends State<SplashScreen>
       next = const LoginScreen();
     }
 
+    await AppSoundService.instance.syncMusicWithSettings();
+    if (!mounted) return;
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 700),
+        transitionDuration: const Duration(milliseconds: 320),
         pageBuilder: (_, __, ___) => next,
-        transitionsBuilder: (_, anim, __, child) =>
-            FadeTransition(opacity: anim, child: child),
+        transitionsBuilder: (_, anim, __, child) => FadeTransition(opacity: anim, child: child),
       ),
     );
   }

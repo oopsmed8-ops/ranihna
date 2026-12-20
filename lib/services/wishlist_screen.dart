@@ -11,6 +11,7 @@ import '../widgets/common/app_error.dart';
 import '../widgets/common/app_loader.dart';
 import '../widgets/store/store_product_card.dart';
 import 'product_details_screen.dart';
+import '../core/localized_text.dart';
 
 class WishlistScreen extends StatefulWidget {
   const WishlistScreen({super.key});
@@ -109,9 +110,9 @@ class _WishlistScreenState extends State<WishlistScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('❤️ المفضلة'),
+        title: const LText('❤️ المفضلة'),
         backgroundColor: AppColors.error,
         foregroundColor: Colors.white,
         actions: [

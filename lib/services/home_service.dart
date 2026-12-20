@@ -54,6 +54,38 @@ class HomeService {
   }
 
   // ============================================================
+  // ✅ تتبع الإعلانات (تحليلات)
+  // ============================================================
+
+  /// تسجيل نقرة على الإعلان (صامت — لا يُزعج المستخدم عند الفشل)
+  static Future<void> registerAdClick(int adId) async {
+    if (adId <= 0) return;
+    if (AppConstants.serverUrl.isEmpty) return;
+    try {
+      await ApiClient.post(
+        AppConstants.full('/api/ads/click/$adId'),
+        {},
+      );
+    } catch (_) {
+      // صامت
+    }
+  }
+
+  /// تسجيل مشاهدة الإعلان
+  static Future<void> registerAdView(int adId) async {
+    if (adId <= 0) return;
+    if (AppConstants.serverUrl.isEmpty) return;
+    try {
+      await ApiClient.post(
+        AppConstants.full('/api/ads/view/$adId'),
+        {},
+      );
+    } catch (_) {
+      // صامت
+    }
+  }
+
+  // ============================================================
   // Products
   // ============================================================
 

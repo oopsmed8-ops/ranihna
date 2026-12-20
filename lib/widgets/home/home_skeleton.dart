@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import '../../theme/app_colors.dart';
 import '../../theme/app_radius.dart';
 import '../common/shimmer_loader.dart';
 
 // ============================================================
 // Home Skeleton — Shimmer للصفحة الرئيسية
+// ✅ v3.1 — إصلاح context parameter
 // ============================================================
 class HomeSkeleton extends StatelessWidget {
   const HomeSkeleton({super.key});
@@ -24,18 +24,28 @@ class HomeSkeleton extends StatelessWidget {
           const SizedBox(height: 24),
           _buildBanner(),
           const SizedBox(height: 24),
-          _buildServices(),
+          _buildServices(context),
           const SizedBox(height: 24),
           _buildFeaturedHeader(),
           const SizedBox(height: 14),
-          _buildFeaturedProducts(),
+          _buildFeaturedProducts(context),
         ],
       ),
     );
   }
 
   // ============================================================
-  // Top Bar Skeleton
+  Color _surfaceColor(BuildContext context) {
+    return Theme.of(context).colorScheme.surface;
+  }
+
+  Color _skeletonColor(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return isDark
+        ? Theme.of(context).colorScheme.surfaceContainerHighest
+        : const Color(0xFFE9EEF5);
+  }
+
   // ============================================================
   Widget _buildTopBar() {
     return Padding(
@@ -65,9 +75,6 @@ class HomeSkeleton extends StatelessWidget {
     );
   }
 
-  // ============================================================
-  // Greeting Skeleton
-  // ============================================================
   Widget _buildGreeting() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -90,9 +97,6 @@ class HomeSkeleton extends StatelessWidget {
     );
   }
 
-  // ============================================================
-  // Search Skeleton
-  // ============================================================
   Widget _buildSearch() {
     return const Padding(
       padding: EdgeInsets.symmetric(horizontal: 16),
@@ -100,9 +104,6 @@ class HomeSkeleton extends StatelessWidget {
     );
   }
 
-  // ============================================================
-  // Banner Skeleton
-  // ============================================================
   Widget _buildBanner() {
     return const Padding(
       padding: EdgeInsets.symmetric(horizontal: 16),
@@ -110,10 +111,11 @@ class HomeSkeleton extends StatelessWidget {
     );
   }
 
-  // ============================================================
-  // Services Grid Skeleton
-  // ============================================================
-  Widget _buildServices() {
+  // ✅ إصلاح: يستقبل context
+  Widget _buildServices(BuildContext context) {
+    final skeletonColor = _skeletonColor(context);
+    final radius = AppRadius.lg;
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
@@ -138,8 +140,8 @@ class HomeSkeleton extends StatelessWidget {
               8,
               (_) => Container(
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE9EEF5),
-                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                  color: skeletonColor,
+                  borderRadius: BorderRadius.circular(radius),
                 ),
               ),
             ),
@@ -149,9 +151,6 @@ class HomeSkeleton extends StatelessWidget {
     );
   }
 
-  // ============================================================
-  // Featured Header Skeleton
-  // ============================================================
   Widget _buildFeaturedHeader() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -167,10 +166,11 @@ class HomeSkeleton extends StatelessWidget {
     );
   }
 
-  // ============================================================
-  // Featured Products Skeleton
-  // ============================================================
-  Widget _buildFeaturedProducts() {
+  // ✅ إصلاح: يستقبل context
+  Widget _buildFeaturedProducts(BuildContext context) {
+    final surfaceColor = _surfaceColor(context);
+    final skeletonColor = _skeletonColor(context);
+
     return SizedBox(
       height: 290,
       child: ListView.separated(
@@ -182,7 +182,7 @@ class HomeSkeleton extends StatelessWidget {
         itemBuilder: (_, __) => Container(
           width: 180,
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: surfaceColor,
             borderRadius: BorderRadius.circular(AppRadius.xl),
           ),
           child: Column(
@@ -192,9 +192,9 @@ class HomeSkeleton extends StatelessWidget {
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(AppRadius.xl),
                 ),
-                child: const AspectRatio(
+                child: AspectRatio(
                   aspectRatio: 1.1,
-                  child: ColoredBox(color: Color(0xFFE9EEF5)),
+                  child: ColoredBox(color: skeletonColor),
                 ),
               ),
               const Padding(

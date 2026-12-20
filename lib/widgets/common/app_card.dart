@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../theme/app_colors.dart';
 import '../../theme/app_radius.dart';
-import '../../theme/app_shadows.dart';
 
 class AppCard extends StatelessWidget {
   final Widget child;
@@ -10,6 +8,8 @@ class AppCard extends StatelessWidget {
   final Color? color;
   final double? radius;
   final bool elevated;
+  final bool bordered;
+  final Color? borderColor;
 
   const AppCard({
     super.key,
@@ -19,17 +19,43 @@ class AppCard extends StatelessWidget {
     this.color,
     this.radius,
     this.elevated = false,
+    this.bordered = true,
+    this.borderColor,
   });
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final r = radius ?? AppRadius.lg;
+
+    final bgColor = color ?? cs.surface;
+    final border =
+        borderColor ?? cs.outlineVariant.withValues(alpha: isDark ? .30 : .55);
+
     final content = Container(
       padding: padding ?? const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: color ?? AppColors.surface,
+        color: bgColor,
         borderRadius: BorderRadius.circular(r),
-        boxShadow: elevated ? AppShadows.card : AppShadows.soft,
+        border: bordered ? Border.all(color: border) : null,
+        boxShadow: elevated && !isDark
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: .06),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+              ]
+            : (!isDark
+                  ? [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: .03),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ]
+                  : null),
       ),
       child: child,
     );

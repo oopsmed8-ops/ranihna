@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../theme/app_colors.dart';
 
 // ============================================================
 // Shimmer Loader — Generic Shimmer Widget
@@ -32,9 +31,10 @@ class _ShimmerLoaderState extends State<ShimmerLoader>
     super.initState();
     _ctrl = AnimationController(vsync: this, duration: widget.duration)
       ..repeat();
-    _anim = Tween<double>(begin: -2.0, end: 2.0).animate(
-      CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut),
-    );
+    _anim = Tween<double>(
+      begin: -2.0,
+      end: 2.0,
+    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
   }
 
   @override
@@ -45,8 +45,21 @@ class _ShimmerLoaderState extends State<ShimmerLoader>
 
   @override
   Widget build(BuildContext context) {
-    final base = widget.baseColor ?? const Color(0xFFE9EEF5);
-    final highlight = widget.highlightColor ?? const Color(0xFFF7FAFF);
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    // ✅ colors تتكيف مع الوضع
+    final base =
+        widget.baseColor ??
+        (isDark
+            ? cs.surfaceContainerHighest.withValues(alpha: .55)
+            : cs.outlineVariant.withValues(alpha: .35));
+
+    final highlight =
+        widget.highlightColor ??
+        (isDark
+            ? cs.surfaceContainerHighest.withValues(alpha: .85)
+            : cs.surface.withValues(alpha: .95));
 
     return AnimatedBuilder(
       animation: _anim,
@@ -76,11 +89,7 @@ class _SlidingGradientTransform extends GradientTransform {
 
   @override
   Matrix4? transform(Rect bounds, {TextDirection? textDirection}) {
-    return Matrix4.translationValues(
-      bounds.width * slidePercent,
-      0,
-      0,
-    );
+    return Matrix4.translationValues(bounds.width * slidePercent, 0, 0);
   }
 }
 
@@ -103,11 +112,18 @@ class ShimmerBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final color = isDark
+        ? cs.surfaceContainerHighest.withValues(alpha: .55)
+        : cs.outlineVariant.withValues(alpha: .35);
+
     return Container(
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: const Color(0xFFE9EEF5),
+        color: color,
         shape: shape,
         borderRadius: shape == BoxShape.circle
             ? null
@@ -126,13 +142,17 @@ class ShimmerCircle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final color = isDark
+        ? cs.surfaceContainerHighest.withValues(alpha: .55)
+        : cs.outlineVariant.withValues(alpha: .35);
+
     return Container(
       width: size,
       height: size,
-      decoration: const BoxDecoration(
-        color: Color(0xFFE9EEF5),
-        shape: BoxShape.circle,
-      ),
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
     );
   }
 }

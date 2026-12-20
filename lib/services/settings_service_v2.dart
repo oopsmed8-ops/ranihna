@@ -1,3 +1,5 @@
+// lib/services/settings_service_v2.dart
+
 import '../core/api_client.dart';
 import '../core/constants.dart';
 
@@ -16,6 +18,9 @@ class AppLimits {
   final bool registrationAllowed;
   final int minPasswordLength;
 
+  // ✅ جديد — حدود صور المنتجات
+  final int productMaxSecondaryImages;
+
   AppLimits({
     required this.videoMb,
     required this.imageMb,
@@ -30,30 +35,44 @@ class AppLimits {
     required this.maintenance,
     required this.registrationAllowed,
     required this.minPasswordLength,
+    this.productMaxSecondaryImages = 10,
   });
 
   factory AppLimits.fromJson(Map<String, dynamic> j) {
     final limits = (j['limits'] as Map?)?.cast<String, dynamic>() ?? {};
+
+    // ✅ نتحقق من عدة مواقع محتملة للحقل
+    final rawSecondary = j['product_max_secondary_images'] ??
+        limits['product_max_secondary_images'];
+
     return AppLimits(
-      videoMb: limits['video_mb'] ?? 50,
-      imageMb: limits['image_mb'] ?? 10,
-      audioMb: limits['audio_mb'] ?? 20,
-      fileMb: limits['file_mb'] ?? 100,
+      videoMb: _toInt(limits['video_mb'], 50),
+      imageMb: _toInt(limits['image_mb'], 10),
+      audioMb: _toInt(limits['audio_mb'], 20),
+      fileMb: _toInt(limits['file_mb'], 100),
       videoUploadAllowed: j['video_upload_allowed'] == true,
       cameraVideoAllowed: j['camera_video_allowed'] == true,
-      videoThumbnailSeconds: j['video_thumbnail_seconds'] ?? 1,
-      postsPerPage: j['posts_per_page'] ?? 10,
-      postMaxChars: j['post_max_chars'] ?? 5000,
-      postMaxMedia: j['post_max_media'] ?? 10,
+      videoThumbnailSeconds: _toInt(j['video_thumbnail_seconds'], 1),
+      postsPerPage: _toInt(j['posts_per_page'], 10),
+      postMaxChars: _toInt(j['post_max_chars'], 5000),
+      postMaxMedia: _toInt(j['post_max_media'], 10),
       maintenance: j['maintenance'] == true,
       registrationAllowed: j['registration_allowed'] == true,
-      minPasswordLength: j['min_password_length'] ?? 6,
+      minPasswordLength: _toInt(j['min_password_length'], 6),
+      productMaxSecondaryImages: _toInt(rawSecondary, 10),
     );
   }
 
   int get videoMaxBytes => videoMb * 1024 * 1024;
   int get imageMaxBytes => imageMb * 1024 * 1024;
   int get audioMaxBytes => audioMb * 1024 * 1024;
+
+  static int _toInt(dynamic v, int fallback) {
+    if (v == null) return fallback;
+    if (v is int) return v;
+    if (v is num) return v.toInt();
+    return int.tryParse(v.toString()) ?? fallback;
+  }
 }
 
 class SettingsServiceV2 {
@@ -74,6 +93,12 @@ class SettingsServiceV2 {
 
   static void clearCache() => _cache = null;
 
+  // ✅ للوصول السريع لعدد الصور الثانوية
+  static Future<int> fetchMaxSecondaryImages() async {
+    final limits = await fetchLimits();
+    return limits?.productMaxSecondaryImages ?? 10;
+  }
+
   // ============ Admin: Update ============
   static Future<Map<String, dynamic>> updateSetting({
     required String key,
@@ -83,7 +108,6 @@ class SettingsServiceV2 {
     return ApiClient.post(
       AppConstants.full('/api/settings/update'),
       {'key': key, 'value': value, 'user_id': userId},
-      extraHeaders: {'Authorization': 'Bearer admin_secret_token'},
     );
   }
 
@@ -94,14 +118,12 @@ class SettingsServiceV2 {
     return ApiClient.post(
       AppConstants.full('/api/settings/update-bulk'),
       {'settings': settings, 'user_id': userId},
-      extraHeaders: {'Authorization': 'Bearer admin_secret_token'},
     );
   }
 
   static Future<Map<String, dynamic>> fetchAllSettings() {
     return ApiClient.get(
       AppConstants.full('/api/settings/all'),
-      extraHeaders: {'Authorization': 'Bearer admin_secret_token'},
     );
   }
 
@@ -109,7 +131,6 @@ class SettingsServiceV2 {
     return ApiClient.post(
       AppConstants.full('/api/settings/reset'),
       {'user_id': userId},
-      extraHeaders: {'Authorization': 'Bearer admin_secret_token'},
     );
   }
 }

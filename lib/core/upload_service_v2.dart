@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
+import 'api_client.dart';
 import 'constants.dart';
 
 class UploadResult {
@@ -27,7 +28,14 @@ class UploadServiceV2 {
       'ngrok-skip-browser-warning': 'true',
       'Accept': 'application/json',
     },
-  ));
+  ))
+    ..interceptors.add(InterceptorsWrapper(
+      onRequest: (options, handler) {
+        options.headers
+            .addAll(ApiClient.authHeadersFor(options.uri.toString()));
+        handler.next(options);
+      },
+    ));
 
   /// رفع ملف مع progress
   static Future<UploadResult?> uploadFile({

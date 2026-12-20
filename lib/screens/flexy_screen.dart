@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/app_strings.dart';
 import 'package:flutter/services.dart';
 import '../core/tracking_manager.dart';
 import '../models/network_model.dart';
@@ -10,6 +11,7 @@ import '../theme/app_text_styles.dart';
 import 'orders_screen.dart';
 import '../core/session_manager.dart';
 
+import 'package:test_flutter/widgets/common/safe_row.dart';
 class FlexyScreen extends StatefulWidget {
   const FlexyScreen({super.key});
 
@@ -80,7 +82,7 @@ class _FlexyScreenState extends State<FlexyScreen> {
         phone: _phoneCtrl.text,
         amount: _currentAmount > 0 ? _currentAmount : null,
       );
-      _snack(check['reason'] ?? 'تحقق من البيانات', isError: true);
+      _snack(check['reason'] ?? AppStrings.checkData, isError: true);
       return;
     }
 
@@ -115,7 +117,7 @@ class _FlexyScreenState extends State<FlexyScreen> {
       if (!mounted) return;
       Navigator.pop(context, true);
     } else {
-      _snack(res['message'] ?? 'فشل الإرسال', isError: true);
+      _snack(res['message'] ?? AppStrings.sendFailed, isError: true);
     }
   }
 
@@ -130,8 +132,8 @@ class _FlexyScreenState extends State<FlexyScreen> {
       backgroundColor: Colors.transparent,
       builder: (_) => Container(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        decoration: const BoxDecoration(
-          color: AppColors.surface,
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: SafeArea(
@@ -150,19 +152,19 @@ class _FlexyScreenState extends State<FlexyScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              Text('تأكيد العملية',
+              Text(AppStrings.confirmOperation,
                   style: AppTextStyles.h3, textAlign: TextAlign.center),
               const SizedBox(height: 20),
 
-              _confirmRow('الشبكة', '${networkInfo.logo} ${networkInfo.nameAr}'),
-              _confirmRow('العملية', '${_operation.icon} ${_operation.label}'),
-              _confirmRow('الرقم', FlexyService.formatPhone(phone)),
+              _confirmRow(AppStrings.flexyChooseNetwork, '${networkInfo.logo} ${networkInfo.nameAr}'),
+              _confirmRow(AppStrings.flexyOperationType, '${_operation.icon} ${_operation.label}'),
+              _confirmRow(AppStrings.phoneNumber, FlexyService.formatPhone(phone)),
               const Divider(height: 24),
-              _confirmRow('المبلغ', '${calc['amount']} DA', bold: true),
-              _confirmRow('العمولة (5%)', '${calc['commission']} DA'),
+              _confirmRow(AppStrings.amount, '${calc['amount']} DA', bold: true),
+              _confirmRow(AppStrings.flexyCommission, '${calc['commission']} DA'),
               const Divider(height: 24),
               _confirmRow(
-                'المجموع',
+                AppStrings.total,
                 '${calc['total']} DA',
                 bold: true,
                 color: AppColors.success,
@@ -183,7 +185,7 @@ class _FlexyScreenState extends State<FlexyScreen> {
                         ),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
-                      child: const Text('إلغاء'),
+                      child: Text(AppStrings.cancel),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -192,7 +194,7 @@ class _FlexyScreenState extends State<FlexyScreen> {
                     child: ElevatedButton.icon(
                       onPressed: () => Navigator.pop(context, true),
                       icon: const Icon(Icons.check_circle_rounded, size: 18),
-                      label: const Text('تأكيد الشحن'),
+                      label: Text(AppStrings.confirmShipping),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.success,
                         foregroundColor: Colors.white,
@@ -221,7 +223,7 @@ class _FlexyScreenState extends State<FlexyScreen> {
   }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
+      child: SafeRow(
         children: [
           Text(label, style: AppTextStyles.caption),
           const Spacer(),
@@ -268,7 +270,7 @@ class _FlexyScreenState extends State<FlexyScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              Text('🎉 تم الطلب بنجاح',
+              Text('🎉 ${AppStrings.orderSuccess}',
                   style: AppTextStyles.h3, textAlign: TextAlign.center),
               const SizedBox(height: 8),
               if (orderId != null)
@@ -297,7 +299,7 @@ class _FlexyScreenState extends State<FlexyScreen> {
                 ),
               const SizedBox(height: 8),
               Text(
-                'سنعالج طلبك خلال دقائق',
+                AppStrings.processInMinutes,
                 textAlign: TextAlign.center,
                 style: AppTextStyles.caption,
               ),
@@ -315,7 +317,7 @@ class _FlexyScreenState extends State<FlexyScreen> {
                         ),
                         padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
-                      child: const Text('حسناً'),
+                      child: Text(AppStrings.ok),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -332,7 +334,7 @@ class _FlexyScreenState extends State<FlexyScreen> {
                         );
                       },
                       icon: const Icon(Icons.receipt_long_rounded, size: 18),
-                      label: const Text('طلباتي'),
+                      label: Text(AppStrings.myOrders),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primary,
                         foregroundColor: Colors.white,
@@ -370,11 +372,11 @@ class _FlexyScreenState extends State<FlexyScreen> {
         : null;
 
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('📱 فليكسي'),
-        backgroundColor: AppColors.flexy,
-        foregroundColor: Colors.white,
+        title: Text('📱 ${AppStrings.flexy}'),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
       ),
       body: SafeArea(
         child: ListView(
@@ -382,19 +384,19 @@ class _FlexyScreenState extends State<FlexyScreen> {
           children: [
             _buildHero(),
             const SizedBox(height: 20),
-            _sectionTitle('① اختر الشبكة', '1'),
+            _sectionTitle('① ${AppStrings.flexyChooseNetwork}', '1'),
             const SizedBox(height: 10),
             _buildNetworks(),
             const SizedBox(height: 20),
-            _sectionTitle('② نوع العملية', '2'),
+            _sectionTitle('② ${AppStrings.flexyOperationType}', '2'),
             const SizedBox(height: 10),
             _buildOperationType(),
             const SizedBox(height: 20),
-            _sectionTitle('③ رقم الهاتف', '3'),
+            _sectionTitle('③ ${AppStrings.phoneNumber}', '3'),
             const SizedBox(height: 10),
             _buildPhoneField(),
             const SizedBox(height: 20),
-            _sectionTitle('④ المبلغ', '4'),
+            _sectionTitle('④ ${AppStrings.amount}', '4'),
             const SizedBox(height: 10),
             _buildAmounts(),
             const SizedBox(height: 24),
@@ -434,18 +436,18 @@ class _FlexyScreenState extends State<FlexyScreen> {
                 color: Colors.white, size: 32),
           ),
           const SizedBox(width: 14),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('شحن رصيدك بسهولة',
+                Text(AppStrings.rechargeEasily,
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
                     )),
                 SizedBox(height: 4),
-                Text('دعم جميع الشبكات الجزائرية',
+                Text(AppStrings.algerianNetworks,
                     style: TextStyle(color: Colors.white70, fontSize: 12)),
               ],
             ),
@@ -456,7 +458,7 @@ class _FlexyScreenState extends State<FlexyScreen> {
   }
 
   Widget _sectionTitle(String title, String number) {
-    return Row(
+    return SafeRow(
       children: [
         Container(
           width: 28,
@@ -480,7 +482,7 @@ class _FlexyScreenState extends State<FlexyScreen> {
   }
 
   Widget _buildNetworks() {
-    return Row(
+    return SafeRow(
       children: kNetworks.map((n) {
         final selected = _network == n.type;
         return Expanded(
@@ -501,7 +503,7 @@ class _FlexyScreenState extends State<FlexyScreen> {
                           colors: [n.color, n.colorDark],
                         )
                       : null,
-                  color: selected ? null : AppColors.surface,
+                  color: selected ? null : Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(AppRadius.lg),
                   border: Border.all(
                     color: selected ? Colors.transparent : AppColors.border,
@@ -541,7 +543,7 @@ class _FlexyScreenState extends State<FlexyScreen> {
   }
 
   Widget _buildOperationType() {
-    return Row(
+    return SafeRow(
       children: FlexyOperationType.values.map((op) {
         final selected = _operation == op;
         return Expanded(
@@ -557,14 +559,14 @@ class _FlexyScreenState extends State<FlexyScreen> {
                 decoration: BoxDecoration(
                   color: selected
                       ? AppColors.flexy.withValues(alpha: 0.12)
-                      : AppColors.surface,
+                      : Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                   border: Border.all(
                     color: selected ? AppColors.flexy : AppColors.border,
                     width: selected ? 1.8 : 1,
                   ),
                 ),
-                child: Row(
+                child: SafeRow(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(op.icon, style: const TextStyle(fontSize: 18)),
@@ -597,7 +599,7 @@ class _FlexyScreenState extends State<FlexyScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(
           color: hasError ? AppColors.error : AppColors.border,
@@ -661,7 +663,7 @@ class _FlexyScreenState extends State<FlexyScreen> {
                 decoration: BoxDecoration(
                   color: selected
                       ? AppColors.flexy.withValues(alpha: 0.12)
-                      : AppColors.surface,
+                      : Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                   border: Border.all(
                     color: selected ? AppColors.flexy : AppColors.border,
@@ -693,7 +695,7 @@ class _FlexyScreenState extends State<FlexyScreen> {
             decoration: BoxDecoration(
               color: _useCustomAmount
                   ? AppColors.flexy.withValues(alpha: 0.12)
-                  : AppColors.surface,
+                  : Theme.of(context).colorScheme.surface,
               borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(
                 color: _useCustomAmount ? AppColors.flexy : AppColors.border,
@@ -715,8 +717,8 @@ class _FlexyScreenState extends State<FlexyScreen> {
                             FilteringTextInputFormatter.digitsOnly,
                             LengthLimitingTextInputFormatter(6),
                           ],
-                          decoration: const InputDecoration(
-                            hintText: 'أدخل المبلغ',
+                          decoration: InputDecoration(
+                            hintText: AppStrings.enterAmount,
                             border: InputBorder.none,
                           ),
                         ),
@@ -727,12 +729,12 @@ class _FlexyScreenState extends State<FlexyScreen> {
                               color: AppColors.flexy)),
                     ],
                   )
-                : const Row(
+                : SafeRow(
                     children: [
-                      Icon(Icons.add_circle_outline_rounded,
+                      const Icon(Icons.add_circle_outline_rounded,
                           color: AppColors.flexy, size: 20),
                       SizedBox(width: 10),
-                      Text('مبلغ مخصص',
+                      Text(AppStrings.customAmount,
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
@@ -763,16 +765,16 @@ class _FlexyScreenState extends State<FlexyScreen> {
       ),
       child: Column(
         children: [
-          _summaryRow('المبلغ', '${calc['amount']} DA'),
+          _summaryRow(AppStrings.amount, '${calc['amount']} DA'),
           const SizedBox(height: 6),
-          _summaryRow('العمولة (5%)', '${calc['commission']} DA'),
+          _summaryRow(AppStrings.flexyCommission, '${calc['commission']} DA'),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 10),
             child: Divider(height: 1),
           ),
-          Row(
+          SafeRow(
             children: [
-              Text('المجموع',
+              Text(AppStrings.total,
                   style: AppTextStyles.h3.copyWith(fontSize: 15)),
               const Spacer(),
               Text(
@@ -790,7 +792,7 @@ class _FlexyScreenState extends State<FlexyScreen> {
   }
 
   Widget _summaryRow(String label, String value) {
-    return Row(
+    return SafeRow(
       children: [
         Text(label, style: AppTextStyles.caption),
         const Spacer(),
@@ -816,7 +818,7 @@ class _FlexyScreenState extends State<FlexyScreen> {
               )
             : const Icon(Icons.rocket_launch_rounded),
         label: Text(
-          _submitting ? 'جاري الإرسال...' : '🚀 تأكيد الشحن',
+          _submitting ? AppStrings.submitting : AppStrings.shippingConfirm,
           style: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w800,

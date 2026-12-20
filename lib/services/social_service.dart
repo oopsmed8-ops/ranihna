@@ -3,20 +3,30 @@ import '../core/constants.dart';
 import '../core/session_manager.dart';
 import '../models/comment_model.dart';
 import '../models/post_model.dart';
+import '../models/user_model_light.dart';
 
 class SocialService {
-  // ============ Posts ============
+  // ═══════════════════════════════════════════════════════════════
+  // Posts
+  // ═══════════════════════════════════════════════════════════════
+
   static Future<List<PostModel>> fetchPosts({
     int limit = 30,
     int offset = 0,
     int? userId,
+    String feedType = 'all',
   }) async {
     final u = await SessionManager.getUser();
     final currentUserId = u?['id'] ?? 0;
 
-    final endpoint = userId != null
-        ? '/api/posts/user/$userId?current_user_id=$currentUserId&limit=$limit&offset=$offset'
-        : '/api/posts?limit=$limit&offset=$offset&current_user_id=$currentUserId';
+    String endpoint;
+    if (userId != null) {
+      endpoint =
+          '/api/posts/user/$userId?current_user_id=$currentUserId&limit=$limit&offset=$offset';
+    } else {
+      endpoint =
+          '/api/posts?limit=$limit&offset=$offset&current_user_id=$currentUserId&feed_type=$feedType';
+    }
 
     final res = await ApiClient.get(AppConstants.full(endpoint));
     if (res['success'] != true) return [];
@@ -44,6 +54,7 @@ class SocialService {
     double? latitude,
     double? longitude,
     List<Map<String, dynamic>> media = const [],
+    Map<String, dynamic>? poll,
   }) async {
     final u = await SessionManager.getUser();
     if (u == null) return {'success': false, 'message': 'يجب تسجيل الدخول'};
@@ -58,6 +69,7 @@ class SocialService {
         if (latitude != null) 'latitude': latitude,
         if (longitude != null) 'longitude': longitude,
         if (media.isNotEmpty) 'media': media,
+        if (poll != null) 'poll': poll,
       },
     );
   }
@@ -102,7 +114,10 @@ class SocialService {
     );
   }
 
-  // ============ Comments ============
+  // ═══════════════════════════════════════════════════════════════
+  // Comments
+  // ═══════════════════════════════════════════════════════════════
+
   static Future<List<CommentModel>> fetchComments(int postId) async {
     final res = await ApiClient.get(
       AppConstants.full('/api/posts/$postId/comments'),
@@ -142,7 +157,10 @@ class SocialService {
     );
   }
 
-  // ============ Reactions ============
+  // ═══════════════════════════════════════════════════════════════
+  // Reactions
+  // ═══════════════════════════════════════════════════════════════
+
   static Future<Map<String, dynamic>> toggleReaction({
     required String targetType,
     required int targetId,
@@ -174,13 +192,271 @@ class SocialService {
     return res;
   }
 
-  // ============ Social Stats ============
+  // ═══════════════════════════════════════════════════════════════
+  // Bookmarks
+  // ═══════════════════════════════════════════════════════════════
+
+  static Future<Map<String, dynamic>> toggleBookmark(int postId) async {
+    final u = await SessionManager.getUser();
+    if (u == null) return {'success': false, 'message': 'يجب تسجيل الدخول'};
+
+    return ApiClient.post(
+      AppConstants.full('/api/bookmarks/toggle'),
+      {
+        'user_id': u['id'],
+        'post_id': postId,
+      },
+    );
+  }
+
+  static Future<List<PostModel>> fetchBookmarks({
+    int limit = 30,
+    int offset = 0,
+  }) async {
+    final u = await SessionManager.getUser();
+    if (u == null) return [];
+
+    final res = await ApiClient.get(
+      AppConstants.full(
+          '/api/bookmarks?user_id=${u['id']}&limit=$limit&offset=$offset'),
+    );
+
+    if (res['success'] != true) return [];
+
+    return ((res['posts'] as List?) ?? [])
+        .map((e) => PostModel.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // Reposts
+  // ═══════════════════════════════════════════════════════════════
+
+  static Future<Map<String, dynamic>> toggleRepost(int postId) async {
+    final u = await SessionManager.getUser();
+    if (u == null) return {'success': false, 'message': 'يجب تسجيل الدخول'};
+
+    return ApiClient.post(
+      AppConstants.full('/api/reposts/toggle'),
+      {
+        'user_id': u['id'],
+        'post_id': postId,
+      },
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // Follow / Unfollow
+  // ═══════════════════════════════════════════════════════════════
+
+  static Future<Map<String, dynamic>> toggleFollow(int targetUserId) async {
+    final u = await SessionManager.getUser();
+    if (u == null) return {'success': false, 'message': 'يجب تسجيل الدخول'};
+
+    return ApiClient.post(
+      AppConstants.full('/api/follows/toggle'),
+      {
+        'follower_id': u['id'],
+        'following_id': targetUserId,
+      },
+    );
+  }
+
+  static Future<bool> isFollowing(int targetUserId) async {
+    final u = await SessionManager.getUser();
+    if (u == null) return false;
+
+    try {
+      final res = await ApiClient.get(
+        AppConstants.full(
+            '/api/users/${u['id']}/is-following/$targetUserId'),
+      );
+
+      return res['success'] == true && res['is_following'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// إحصائيات المتابعة (عدد المتابعين + المتابَعين)
+  static Future<Map<String, int>> fetchFollowStats(int userId) async {
+    try {
+      final res = await ApiClient.get(
+        AppConstants.full('/api/users/$userId/follow-stats'),
+      );
+
+      if (res['success'] != true) {
+        return {'followers': 0, 'following': 0};
+      }
+
+      final stats = (res['stats'] as Map?)?.cast<String, dynamic>() ?? {};
+      return {
+        'followers': _toInt(stats['followers']),
+        'following': _toInt(stats['following']),
+      };
+    } catch (_) {
+      return {'followers': 0, 'following': 0};
+    }
+  }
+
+  /// قائمة المتابعين
+  static Future<List<UserLight>> fetchFollowers(
+    int userId, {
+    int limit = 100,
+  }) async {
+    try {
+      final res = await ApiClient.get(
+        AppConstants.full('/api/users/$userId/followers?limit=$limit'),
+      );
+
+      if (res['success'] != true) return [];
+
+      return ((res['followers'] as List?) ?? [])
+          .map((e) => UserLight.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// قائمة المتابَعين
+  static Future<List<UserLight>> fetchFollowing(
+    int userId, {
+    int limit = 100,
+  }) async {
+    try {
+      final res = await ApiClient.get(
+        AppConstants.full('/api/users/$userId/following?limit=$limit'),
+      );
+
+      if (res['success'] != true) return [];
+
+      return ((res['following'] as List?) ?? [])
+          .map((e) => UserLight.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // Polls
+  // ═══════════════════════════════════════════════════════════════
+
+  static Future<Map<String, dynamic>> votePoll({
+    required int pollId,
+    required int optionId,
+  }) async {
+    final u = await SessionManager.getUser();
+    if (u == null) return {'success': false, 'message': 'يجب تسجيل الدخول'};
+
+    return ApiClient.post(
+      AppConstants.full('/api/polls/vote'),
+      {
+        'poll_id': pollId,
+        'option_id': optionId,
+        'user_id': u['id'],
+      },
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // Hashtags & Trending
+  // ═══════════════════════════════════════════════════════════════
+
+  static Future<List<Map<String, dynamic>>> fetchTrendingHashtags({
+    int limit = 20,
+  }) async {
+    try {
+      final res = await ApiClient.get(
+        AppConstants.full('/api/hashtags/trending?limit=$limit'),
+      );
+      if (res['success'] != true) return [];
+
+      return ((res['hashtags'] as List?) ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<List<PostModel>> fetchPostsByHashtag(
+    String tag, {
+    int limit = 30,
+    int offset = 0,
+  }) async {
+    final u = await SessionManager.getUser();
+    final cur = u?['id'] ?? 0;
+    final encoded = Uri.encodeComponent(tag);
+
+    try {
+      final res = await ApiClient.get(
+        AppConstants.full(
+            '/api/hashtags/$encoded/posts?user_id=$cur&limit=$limit&offset=$offset'),
+      );
+
+      if (res['success'] != true) return [];
+
+      return ((res['posts'] as List?) ?? [])
+          .map((e) => PostModel.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // Mentions
+  // ═══════════════════════════════════════════════════════════════
+
+  static Future<List<Map<String, dynamic>>> fetchMyMentions({
+    int limit = 50,
+    int offset = 0,
+  }) async {
+    final u = await SessionManager.getUser();
+    if (u == null) return [];
+
+    try {
+      final res = await ApiClient.get(
+        AppConstants.full(
+            '/api/mentions?user_id=${u['id']}&limit=$limit&offset=$offset'),
+      );
+
+      if (res['success'] != true) return [];
+
+      return ((res['mentions'] as List?) ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // Stats
+  // ═══════════════════════════════════════════════════════════════
+
   static Future<Map<String, dynamic>> fetchStats({int? userId}) async {
-    final endpoint = userId != null
-        ? '/api/social/stats?user_id=$userId'
-        : '/api/social/stats';
-    final res = await ApiClient.get(AppConstants.full(endpoint));
-    if (res['success'] != true) return {};
-    return (res['stats'] as Map?)?.cast<String, dynamic>() ?? {};
+    try {
+      final endpoint = userId != null
+          ? '/api/social/stats?user_id=$userId'
+          : '/api/social/stats';
+      final res = await ApiClient.get(AppConstants.full(endpoint));
+      if (res['success'] != true) return {};
+      return (res['stats'] as Map?)?.cast<String, dynamic>() ?? {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // Private helpers
+  // ═══════════════════════════════════════════════════════════════
+
+  static int _toInt(dynamic v) {
+    if (v is int) return v;
+    if (v is num) return v.toInt();
+    return int.tryParse(v?.toString() ?? '') ?? 0;
   }
 }

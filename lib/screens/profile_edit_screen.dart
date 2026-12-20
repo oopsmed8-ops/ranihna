@@ -2,16 +2,17 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import '../models/company_model.dart';
-import '../services/company_service.dart';
+
+import '../core/app_strings.dart';
+import '../core/app_locale.dart';
 import '../services/profile_service.dart';
 import '../services/upload_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
-import '../theme/app_text_styles.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/app_text_field.dart';
 
+import 'package:test_flutter/widgets/common/safe_row.dart';
 class ProfileEditScreen extends StatefulWidget {
   final Map<String, dynamic> profile;
 
@@ -24,6 +25,7 @@ class ProfileEditScreen extends StatefulWidget {
 class _ProfileEditScreenState extends State<ProfileEditScreen> {
   final _formKey = GlobalKey<FormState>();
 
+  // ─── Controllers ───
   final _name = TextEditingController();
   final _phone = TextEditingController();
   final _email = TextEditingController();
@@ -33,21 +35,29 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   final _bio = TextEditingController();
   final _password = TextEditingController();
 
-  String _companyCode = '';
+  String _accountType = '';
   File? _pickedAvatar;
   String _existingAvatarUrl = '';
   bool _saving = false;
   bool _obscurePass = true;
 
-  List<CompanyModel> _companies = [];
-
   @override
   void initState() {
     super.initState();
     _loadFromProfile();
-    _loadCompanies();
   }
 
+  // ============================================================
+  // Theme helpers
+  // ============================================================
+  ColorScheme get _cs => Theme.of(context).colorScheme;
+  bool get _isDark => Theme.of(context).brightness == Brightness.dark;
+  Color get _textPrimary => _cs.onSurface;
+  Color get _textSecondary => _cs.onSurfaceVariant;
+
+  // ============================================================
+  // Load data
+  // ============================================================
   void _loadFromProfile() {
     final p = widget.profile;
     _name.text = p['name']?.toString() ?? '';
@@ -57,19 +67,17 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     _profession.text = p['profession']?.toString() ?? '';
     _workplace.text = p['workplace']?.toString() ?? '';
     _bio.text = p['bio']?.toString() ?? '';
-    _companyCode = p['company_code']?.toString() ?? '';
+    _accountType = p['account_type']?.toString() ?? '';
     _existingAvatarUrl = p['avatar_url']?.toString() ?? '';
   }
 
-  Future<void> _loadCompanies() async {
-    final list = await CompanyService.fetchCompanies();
-    if (!mounted) return;
-    setState(() => _companies = list);
-  }
-
+  // ============================================================
+  // Avatar Picker
+  // ============================================================
   Future<void> _pickAvatar() async {
     showModalBottomSheet(
       context: context,
+      backgroundColor: _cs.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -78,21 +86,46 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(height: 12),
-            const Text('صورة الملف الشخصي', style: AppTextStyles.h3),
+            Text(
+              AppStrings.t(
+                'صورة الملف الشخصي',
+                'Profile picture',
+                'Photo de profil',
+              ),
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+                color: _textPrimary,
+              ),
+            ),
             const SizedBox(height: 8),
             ListTile(
-              leading: const Icon(Icons.camera_alt_rounded,
-                  color: AppColors.primary),
-              title: const Text('📷 الكاميرا'),
+              leading: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: _cs.primary.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.camera_alt_rounded, color: _cs.primary),
+              ),
+              title: Text(AppStrings.t('الكاميرا', 'Camera', 'Appareil photo')),
               onTap: () {
                 Navigator.pop(context);
                 _pickImage(ImageSource.camera);
               },
             ),
             ListTile(
-              leading: const Icon(Icons.photo_library_rounded,
-                  color: AppColors.store),
-              title: const Text('🖼️ معرض الصور'),
+              leading: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: _cs.tertiary.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.photo_library_rounded, color: _cs.tertiary),
+              ),
+              title: Text(AppStrings.t('معرض الصور', 'Gallery', 'Galerie')),
               onTap: () {
                 Navigator.pop(context);
                 _pickImage(ImageSource.gallery);
@@ -115,10 +148,13 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       if (picked == null) return;
       setState(() => _pickedAvatar = File(picked.path));
     } catch (e) {
-      _snack('❌ ${e.toString()}');
+      _snack(e.toString());
     }
   }
 
+  // ============================================================
+  // Save
+  // ============================================================
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
@@ -133,7 +169,13 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       if (uploaded == null) {
         if (!mounted) return;
         setState(() => _saving = false);
-        _snack('❌ فشل رفع الصورة');
+        _snack(
+          AppStrings.t(
+            'فشل رفع الصورة',
+            'Image upload failed',
+            'Échec du téléchargement',
+          ),
+        );
         return;
       }
       avatarUrl = uploaded;
@@ -144,7 +186,6 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       name: _name.text.trim(),
       phone: _phone.text.trim(),
       password: _password.text.trim(),
-      companyCode: _companyCode,
       email: _email.text.trim(),
       address: _address.text.trim(),
       bio: _bio.text.trim(),
@@ -157,10 +198,19 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     setState(() => _saving = false);
 
     if (res['success'] == true) {
-      _snack('✅ تم حفظ التغييرات');
+      _snack(
+        AppStrings.t(
+          'تم حفظ التغييرات',
+          'Changes saved',
+          'Modifications enregistrées',
+        ),
+      );
       Navigator.pop(context, true);
     } else {
-      _snack('❌ ${res['message'] ?? 'فشل الحفظ'}');
+      _snack(
+        res['message']?.toString() ??
+            AppStrings.t('فشل الحفظ', 'Save failed', 'Échec'),
+      );
     }
   }
 
@@ -184,112 +234,192 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     super.dispose();
   }
 
+  // ============================================================
+  // Build
+  // ============================================================
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        title: const Text('✏️ تعديل الملف'),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
+    return Directionality(
+      textDirection: AppLocaleController.instance.direction,
+      child: Scaffold(
+        backgroundColor: _cs.surface,
+        appBar: AppBar(
+          leading: const BackButton(),
+          title: Text(
+            AppStrings.t('تعديل الملف', 'Edit profile', 'Modifier le profil'),
+            style: TextStyle(fontWeight: FontWeight.w900, color: _cs.onSurface),
+          ),
+          backgroundColor: _cs.surface,
+          foregroundColor: _cs.onSurface,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          iconTheme: IconThemeData(color: _cs.onSurface),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(1),
+            child: Container(
+              height: 1,
+              color: _cs.outlineVariant.withValues(alpha: .4),
+            ),
+          ),
+        ),
+        body: SafeArea(
           child: Form(
             key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
               children: [
-                // Avatar
+                // ═══════ Avatar ═══════
                 _buildAvatarPicker(),
-                const SizedBox(height: 20),
+                const SizedBox(height: 28),
 
-                // Section: معلومات أساسية
-                _sectionTitle('📋 معلومات أساسية'),
-                const SizedBox(height: 10),
+                // ═══════ معلومات أساسية ═══════
+                _sectionTitle(
+                  AppStrings.t(
+                    'معلومات أساسية',
+                    'Basic information',
+                    'Informations de base',
+                  ),
+                  Icons.person_rounded,
+                ),
+                const SizedBox(height: 12),
+
                 AppTextField(
                   controller: _name,
-                  label: 'الاسم الكامل',
+                  label: AppStrings.t(
+                    'الاسم الكامل',
+                    'Full name',
+                    'Nom complet',
+                  ),
                   icon: Icons.person_outline,
-                  validator: (v) =>
-                      (v == null || v.trim().length < 3) ? 'الاسم مطلوب' : null,
+                  validator: (v) => (v == null || v.trim().length < 3)
+                      ? AppStrings.t(
+                          'الاسم مطلوب',
+                          'Name required',
+                          'Nom requis',
+                        )
+                      : null,
                 ),
                 const SizedBox(height: 12),
+
                 AppTextField(
                   controller: _phone,
-                  label: 'رقم الهاتف',
+                  label: AppStrings.t(
+                    'رقم الهاتف',
+                    'Phone number',
+                    'Numéro de téléphone',
+                  ),
                   icon: Icons.phone_android,
                   keyboardType: TextInputType.phone,
-                  validator: (v) =>
-                      (v == null || v.trim().length < 10) ? 'رقم غير صالح' : null,
+                  validator: (v) => (v == null || v.trim().length < 10)
+                      ? AppStrings.t(
+                          'رقم غير صالح',
+                          'Invalid number',
+                          'Numéro invalide',
+                        )
+                      : null,
                 ),
                 const SizedBox(height: 12),
+
                 AppTextField(
                   controller: _email,
-                  label: 'البريد الإلكتروني',
+                  label: AppStrings.t('البريد الإلكتروني', 'Email', 'Email'),
                   icon: Icons.email_outlined,
                   keyboardType: TextInputType.emailAddress,
                 ),
                 const SizedBox(height: 12),
-                _buildCompanyDropdown(),
-                const SizedBox(height: 20),
 
-                // Section: معلومات مهنية
-                _sectionTitle('💼 معلومات مهنية'),
-                const SizedBox(height: 10),
+                AppTextField(
+                  controller: _address,
+                  label: AppStrings.t('العنوان', 'Address', 'Adresse'),
+                  icon: Icons.location_on_outlined,
+                ),
+
+                const SizedBox(height: 24),
+
+                // ═══════ معلومات مهنية ═══════
+                _sectionTitle(
+                  AppStrings.t(
+                    'معلومات مهنية',
+                    'Professional information',
+                    'Informations professionnelles',
+                  ),
+                  Icons.work_rounded,
+                ),
+                const SizedBox(height: 12),
+
                 AppTextField(
                   controller: _profession,
-                  label: 'التخصص / المهنة',
+                  label: AppStrings.t(
+                    'التخصص / المهنة',
+                    'Profession',
+                    'Profession',
+                  ),
                   icon: Icons.work_outline_rounded,
                 ),
                 const SizedBox(height: 12),
+
                 AppTextField(
                   controller: _workplace,
-                  label: 'مكان العمل',
+                  label: AppStrings.t(
+                    'مكان العمل',
+                    'Workplace',
+                    'Lieu de travail',
+                  ),
                   icon: Icons.business_center_outlined,
                 ),
                 const SizedBox(height: 12),
-                AppTextField(
-                  controller: _address,
-                  label: 'العنوان',
-                  icon: Icons.location_on_outlined,
-                ),
-                const SizedBox(height: 12),
+
                 AppTextField(
                   controller: _bio,
-                  label: 'نبذة عنك',
+                  label: AppStrings.t(
+                    'نبذة عنك',
+                    'About you',
+                    'À propos de vous',
+                  ),
                   icon: Icons.description_outlined,
                   maxLines: 3,
                 ),
-                const SizedBox(height: 20),
 
-                // Section: الأمان
-                _sectionTitle('🔒 الأمان'),
-                const SizedBox(height: 10),
+                const SizedBox(height: 24),
+
+                // ═══════ الأمان ═══════
+                _sectionTitle(
+                  AppStrings.t('الأمان', 'Security', 'Sécurité'),
+                  Icons.lock_rounded,
+                ),
+                const SizedBox(height: 12),
+
                 AppTextField(
                   controller: _password,
-                  label: 'كلمة مرور جديدة (اتركها فارغة للإبقاء)',
+                  label: AppStrings.t(
+                    'كلمة مرور جديدة (اتركها فارغة للإبقاء)',
+                    'New password (leave empty to keep)',
+                    'Nouveau mot de passe (laisser vide)',
+                  ),
                   icon: Icons.lock_outline,
                   obscure: _obscurePass,
                   suffix: IconButton(
-                    icon: Icon(_obscurePass
-                        ? Icons.visibility_off
-                        : Icons.visibility),
+                    icon: Icon(
+                      _obscurePass ? Icons.visibility_off : Icons.visibility,
+                    ),
                     onPressed: () =>
                         setState(() => _obscurePass = !_obscurePass),
                   ),
                 ),
-                const SizedBox(height: 24),
 
-                // Save
+                const SizedBox(height: 32),
+
+                // ═══════ Save Button ═══════
                 AppButton(
-                  label: '💾 حفظ التغييرات',
+                  label: AppStrings.t(
+                    'حفظ التغييرات',
+                    'Save changes',
+                    'Enregistrer',
+                  ),
                   icon: Icons.save_rounded,
                   loading: _saving,
                   onPressed: _save,
                 ),
-                const SizedBox(height: 20),
               ],
             ),
           ),
@@ -298,13 +428,9 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     );
   }
 
-  Widget _sectionTitle(String t) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Text(t, style: AppTextStyles.h3.copyWith(fontSize: 15)),
-    );
-  }
-
+  // ============================================================
+  // Avatar Picker UI
+  // ============================================================
   Widget _buildAvatarPicker() {
     return Center(
       child: GestureDetector(
@@ -316,9 +442,9 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               height: 120,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.surfaceAlt,
+                color: _cs.surfaceContainerHighest,
                 border: Border.all(
-                  color: AppColors.primary.withValues(alpha: 0.3),
+                  color: _cs.primary.withValues(alpha: 0.3),
                   width: 3,
                 ),
               ),
@@ -326,17 +452,30 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 child: _pickedAvatar != null
                     ? Image.file(_pickedAvatar!, fit: BoxFit.cover)
                     : _existingAvatarUrl.isEmpty
-                        ? Icon(Icons.person_rounded,
-                            size: 60, color: AppColors.textHint)
-                        : CachedNetworkImage(
-                            imageUrl: _existingAvatarUrl,
-                            fit: BoxFit.cover,
-                            errorWidget: (_, __, ___) => Icon(
-                              Icons.person_rounded,
-                              size: 60,
-                              color: AppColors.textHint,
+                    ? Icon(
+                        Icons.person_rounded,
+                        size: 60,
+                        color: _cs.onSurfaceVariant,
+                      )
+                    : CachedNetworkImage(
+                        imageUrl: _existingAvatarUrl,
+                        fit: BoxFit.cover,
+                        placeholder: (_, __) => Container(
+                          color: _cs.surfaceContainerHighest,
+                          child: const Center(
+                            child: SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(strokeWidth: 2),
                             ),
                           ),
+                        ),
+                        errorWidget: (_, __, ___) => Icon(
+                          Icons.person_rounded,
+                          size: 60,
+                          color: _cs.onSurfaceVariant,
+                        ),
+                      ),
               ),
             ),
             Positioned(
@@ -345,12 +484,15 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               child: Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: AppColors.primary,
+                  color: _cs.primary,
                   shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
+                  border: Border.all(color: _cs.surface, width: 3),
                 ),
-                child: const Icon(Icons.camera_alt_rounded,
-                    color: Colors.white, size: 18),
+                child: Icon(
+                  Icons.camera_alt_rounded,
+                  color: _cs.onPrimary,
+                  size: 18,
+                ),
               ),
             ),
           ],
@@ -359,26 +501,35 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     );
   }
 
-  Widget _buildCompanyDropdown() {
-    final hasCurrent =
-        _companies.any((c) => c.code == _companyCode.toUpperCase());
-    return DropdownButtonFormField<String>(
-      value: hasCurrent ? _companyCode.toUpperCase() : null,
-      isExpanded: true,
-      decoration: const InputDecoration(
-        labelText: 'الشركة',
-        prefixIcon: Icon(Icons.business_outlined),
+  // ============================================================
+  // Section Title
+  // ============================================================
+  Widget _sectionTitle(String title, IconData icon) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: SafeRow(
+        children: [
+          Container(
+            width: 4,
+            height: 18,
+            decoration: BoxDecoration(
+              color: _cs.primary,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(icon, size: 16, color: _cs.primary),
+          const SizedBox(width: 6),
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w900,
+              color: _textPrimary,
+            ),
+          ),
+        ],
       ),
-      items: _companies
-          .map((c) => DropdownMenuItem(
-                value: c.code,
-                child: Text('${c.name} (${c.code})',
-                    overflow: TextOverflow.ellipsis),
-              ))
-          .toList(),
-      onChanged: (v) {
-        if (v != null) setState(() => _companyCode = v);
-      },
     );
   }
 }

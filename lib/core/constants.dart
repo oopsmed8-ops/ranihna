@@ -7,7 +7,7 @@ class AppConstants {
   static String serverUrl = '';
 
   // ============ Endpoints ============
-  static const String epTest = '/api/test';
+  static const String epTest = '/healthz';
   static const String epLogin = '/api/login';
   static const String epRegister = '/api/register';
   static const String epUsers = '/api/users';
@@ -26,6 +26,7 @@ class AppConstants {
   // Orders
   static const String epOrders = '/api/orders';
   static const String epOrdersStats = '/api/orders/stats';
+  static const String epInstallmentRequest = '/api/installment/request';
 
   // Stats
   static const String epProductsStats = '/api/products/stats';

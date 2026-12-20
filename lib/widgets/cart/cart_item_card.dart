@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import '../../core/app_strings.dart';
 import '../../models/cart_item_model.dart';
-import '../../theme/app_colors.dart';
 import '../../theme/app_radius.dart';
-import '../../theme/app_shadows.dart';
-import '../../theme/app_text_styles.dart';
 
+import 'package:test_flutter/widgets/common/safe_row.dart';
 class CartItemCard extends StatelessWidget {
   final CartItemModel item;
   final bool updating;
@@ -24,23 +23,22 @@ class CartItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        boxShadow: AppShadows.soft,
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: .5)),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ==== Image ====
-            _buildImage(),
+            _buildImage(context),
             const SizedBox(width: 12),
-
-            // ==== Info ====
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -53,36 +51,76 @@ class CartItemCard extends StatelessWidget {
                           item.name,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.title.copyWith(fontSize: 14),
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: cs.onSurface,
+                            height: 1.3,
+                          ),
                         ),
                       ),
-                      _deleteBtn(),
+                      _deleteBtn(context),
                     ],
                   ),
                   const SizedBox(height: 4),
 
                   // Unit price
                   Text(
-                    '${item.price.toStringAsFixed(0)} DA / وحدة',
-                    style: AppTextStyles.caption,
+                    AppStrings.t(
+                      '${item.price.toStringAsFixed(0)} DA / وحدة',
+                      '${item.price.toStringAsFixed(0)} DA / unit',
+                      '${item.price.toStringAsFixed(0)} DA / unité',
+                    ),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurfaceVariant,
+                    ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
 
                   // Quantity + Total
-                  Row(
+                  SafeRow(
                     children: [
-                      // Quantity controls
-                      _qtyControls(),
-
+                      _qtyControls(context),
                       const Spacer(),
-
-                      // Line total
                       Text(
                         '${item.lineTotal.toStringAsFixed(0)} DA',
-                        style: AppTextStyles.price.copyWith(fontSize: 15),
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                          color: cs.primary,
+                        ),
                       ),
                     ],
                   ),
+
+                  // Stock warning
+                  if (item.exceedsStock) ...[
+                    const SizedBox(height: 6),
+                    SafeRow(
+                      children: [
+                        Icon(
+                          Icons.warning_amber_rounded,
+                          size: 13,
+                          color: cs.error,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          AppStrings.t(
+                            'الكمية تتجاوز المخزون',
+                            'Quantity exceeds stock',
+                            'Quantité dépasse le stock',
+                          ),
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: cs.error,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -92,23 +130,28 @@ class CartItemCard extends StatelessWidget {
     );
   }
 
-  Widget _buildImage() {
+  // ============================================================
+  Widget _buildImage(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppRadius.md),
       child: SizedBox(
-        width: 72,
-        height: 72,
+        width: 76,
+        height: 76,
         child: item.imageUrl.isEmpty
             ? Container(
-                color: AppColors.surfaceAlt,
-                child: const Icon(Icons.image_outlined,
-                    color: AppColors.textHint, size: 28),
+                color: cs.surfaceContainerHighest,
+                child: Icon(
+                  Icons.image_outlined,
+                  color: cs.onSurfaceVariant.withValues(alpha: .5),
+                  size: 28,
+                ),
               )
             : CachedNetworkImage(
                 imageUrl: item.imageUrl,
                 fit: BoxFit.cover,
                 placeholder: (_, __) => Container(
-                  color: AppColors.surfaceAlt,
+                  color: cs.surfaceContainerHighest,
                   child: const Center(
                     child: SizedBox(
                       width: 18,
@@ -118,34 +161,37 @@ class CartItemCard extends StatelessWidget {
                   ),
                 ),
                 errorWidget: (_, __, ___) => Container(
-                  color: AppColors.surfaceAlt,
-                  child: const Icon(Icons.image_not_supported,
-                      color: AppColors.textHint, size: 24),
+                  color: cs.surfaceContainerHighest,
+                  child: Icon(
+                    Icons.image_not_supported_rounded,
+                    color: cs.onSurfaceVariant.withValues(alpha: .5),
+                    size: 24,
+                  ),
                 ),
               ),
       ),
     );
   }
 
-  Widget _qtyControls() {
+  // ============================================================
+  Widget _qtyControls(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surfaceAlt,
+        color: cs.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: .5)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Minus
           _qtyBtn(
+            context,
             icon: Icons.remove_rounded,
             onTap: item.quantity > 1 ? onDecrement : null,
           ),
-
-          // Quantity
           Container(
-            width: 36,
+            width: 38,
             alignment: Alignment.center,
             child: updating
                 ? const SizedBox(
@@ -155,12 +201,15 @@ class CartItemCard extends StatelessWidget {
                   )
                 : Text(
                     '${item.quantity}',
-                    style: AppTextStyles.title.copyWith(fontSize: 14),
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w900,
+                      color: cs.onSurface,
+                    ),
                   ),
           ),
-
-          // Plus
           _qtyBtn(
+            context,
             icon: Icons.add_rounded,
             onTap: item.quantity < item.stock ? onIncrement : null,
           ),
@@ -169,10 +218,12 @@ class CartItemCard extends StatelessWidget {
     );
   }
 
-  Widget _qtyBtn({
+  Widget _qtyBtn(
+    BuildContext context, {
     required IconData icon,
     required VoidCallback? onTap,
   }) {
+    final cs = Theme.of(context).colorScheme;
     final enabled = onTap != null;
     return Material(
       color: Colors.transparent,
@@ -185,26 +236,27 @@ class CartItemCard extends StatelessWidget {
           child: Icon(
             icon,
             size: 16,
-            color: enabled ? AppColors.primary : AppColors.textHint,
+            color: enabled
+                ? cs.primary
+                : cs.onSurfaceVariant.withValues(alpha: .4),
           ),
         ),
       ),
     );
   }
 
-  Widget _deleteBtn() {
+  // ============================================================
+  Widget _deleteBtn(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Material(
-      color: Colors.transparent,
+      color: cs.error.withValues(alpha: .08),
+      borderRadius: BorderRadius.circular(8),
       child: InkWell(
         onTap: onDelete,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        child: const Padding(
-          padding: EdgeInsets.all(4),
-          child: Icon(
-            Icons.delete_outline_rounded,
-            size: 20,
-            color: AppColors.error,
-          ),
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Icon(Icons.delete_outline_rounded, size: 18, color: cs.error),
         ),
       ),
     );

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SettingsService {
@@ -6,6 +7,9 @@ class SettingsService {
   static const _kNotifications = 'settings_notifications';
   static const _kSounds = 'settings_sounds';
   static const _kLanguage = 'settings_language';
+  static const _kMusic = 'settings_music';
+
+  static final ValueNotifier<int> revision = ValueNotifier<int>(0);
 
   // ============ Dark Mode ============
   static Future<bool> isDarkMode() async {
@@ -16,6 +20,7 @@ class SettingsService {
   static Future<void> setDarkMode(bool v) async {
     final p = await SharedPreferences.getInstance();
     await p.setBool(_kDarkMode, v);
+    revision.value++;
   }
 
   // ============ Notifications ============
@@ -27,6 +32,7 @@ class SettingsService {
   static Future<void> setNotifications(bool v) async {
     final p = await SharedPreferences.getInstance();
     await p.setBool(_kNotifications, v);
+    revision.value++;
   }
 
   // ============ Sounds ============
@@ -38,6 +44,19 @@ class SettingsService {
   static Future<void> setSounds(bool v) async {
     final p = await SharedPreferences.getInstance();
     await p.setBool(_kSounds, v);
+    revision.value++;
+  }
+
+  // ============ Background Music ============
+  static Future<bool> musicEnabled() async {
+    final p = await SharedPreferences.getInstance();
+    return p.getBool(_kMusic) ?? false;
+  }
+
+  static Future<void> setMusic(bool v) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setBool(_kMusic, v);
+    revision.value++;
   }
 
   // ============ Language ============
@@ -49,5 +68,6 @@ class SettingsService {
   static Future<void> setLanguage(String lang) async {
     final p = await SharedPreferences.getInstance();
     await p.setString(_kLanguage, lang);
+    revision.value++;
   }
 }

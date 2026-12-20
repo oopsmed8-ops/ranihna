@@ -1,8 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../theme/app_colors.dart';
 import '../../theme/app_radius.dart';
-import '../../theme/app_shadows.dart';
-import '../../theme/app_text_styles.dart';
 
 class ServiceCard extends StatefulWidget {
   final String title;
@@ -36,9 +33,10 @@ class _ServiceCardState extends State<ServiceCard>
       vsync: this,
       duration: const Duration(milliseconds: 120),
     );
-    _scale = Tween<double>(begin: 1.0, end: 0.95).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
-    );
+    _scale = Tween<double>(
+      begin: 1.0,
+      end: 0.95,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
   }
 
   @override
@@ -49,10 +47,13 @@ class _ServiceCardState extends State<ServiceCard>
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return ScaleTransition(
       scale: _scale,
       child: Material(
-        color: AppColors.surface,
+        color: cs.surface,
         borderRadius: BorderRadius.circular(AppRadius.lg),
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -61,12 +62,12 @@ class _ServiceCardState extends State<ServiceCard>
           onTapCancel: () => _controller.reverse(),
           onTap: widget.onTap,
           child: Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppRadius.lg),
-              boxShadow: AppShadows.soft,
               border: Border.all(
-                color: widget.color.withValues(alpha: 0.12),
+                color: widget.color.withValues(alpha: isDark ? .25 : .18),
+                width: 1,
               ),
             ),
             child: Column(
@@ -74,31 +75,38 @@ class _ServiceCardState extends State<ServiceCard>
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Container(
-                  padding: const EdgeInsets.all(8),
+                  width: 44,
+                  height: 44,
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        widget.color.withValues(alpha: 0.22),
-                        widget.color.withValues(alpha: 0.08),
-                      ],
-                    ),
-                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    color: widget.color.withValues(alpha: isDark ? .18 : .12),
+                    borderRadius: BorderRadius.circular(13),
                   ),
+                  alignment: Alignment.center,
                   child: Icon(widget.icon, color: widget.color, size: 22),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Text(
                   widget.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.title.copyWith(fontSize: 13),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: cs.onSurface,
+                    height: 1.2,
+                  ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 3),
                 Text(
                   widget.subtitle,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.caption.copyWith(fontSize: 10.5),
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                    color: cs.onSurfaceVariant,
+                    height: 1.3,
+                  ),
                 ),
               ],
             ),

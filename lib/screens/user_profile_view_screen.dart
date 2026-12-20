@@ -16,8 +16,12 @@ import '../widgets/common/app_empty.dart';
 import '../widgets/common/app_error.dart';
 import '../widgets/common/app_loader.dart';
 import '../widgets/social/post_card.dart';
+import '../widgets/social/user_list_tile.dart';
 import 'chat_screen.dart';
+import 'followers_screen.dart';
+import 'following_screen.dart';
 import 'post_details_screen.dart';
+import '../core/localized_text.dart';
 
 class UserProfileViewScreen extends StatefulWidget {
   final int userId;
@@ -37,6 +41,12 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
   List<PostModel> _posts = [];
   Map<String, dynamic> _stats = {};
 
+  // ✅ متابعة
+  bool _isFollowing = false;
+  bool _loadingFollow = false;
+  int _followersCount = 0;
+  int _followingCount = 0;
+
   bool _loading = true;
   bool _startingChat = false;
   String? _error;
@@ -55,6 +65,7 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
     super.dispose();
   }
 
+  // ═══════════════ Load ═══════════════
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -64,15 +75,26 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
     final me = await SessionManager.getUser();
     final isMe = me != null && me['id'] == widget.userId;
 
-    final profileRes = await ApiClient.get(
-      AppConstants.full('/api/profile/${widget.userId}'),
-    );
-    final posts = await SocialService.fetchPosts(userId: widget.userId);
-    final statsRes = await ApiClient.get(
-      AppConstants.full('/api/social/stats?user_id=${widget.userId}'),
-    );
+    final results = await Future.wait([
+      ApiClient.get(
+        AppConstants.full('/api/profile/${widget.userId}'),
+      ),
+      SocialService.fetchPosts(userId: widget.userId),
+      SocialService.fetchStats(userId: widget.userId),
+      SocialService.fetchFollowStats(widget.userId),
+      isMe
+          ? Future.value(<String, dynamic>{'is_following': false})
+          : SocialService.isFollowing(widget.userId)
+              .then((v) => {'is_following': v}),
+    ]);
 
     if (!mounted) return;
+
+    final profileRes = results[0] as Map<String, dynamic>;
+    final posts = results[1] as List<PostModel>;
+    final stats = results[2] as Map<String, dynamic>;
+    final followStats = results[3] as Map<String, int>;
+    final followingRes = results[4] as Map<String, dynamic>;
 
     if (profileRes['success'] != true) {
       setState(() {
@@ -86,7 +108,10 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
       _isMe = isMe;
       _profile = Map<String, dynamic>.from(profileRes['profile'] as Map);
       _posts = posts;
-      _stats = (statsRes['stats'] as Map?)?.cast<String, dynamic>() ?? {};
+      _stats = stats;
+      _followersCount = followStats['followers'] ?? 0;
+      _followingCount = followStats['following'] ?? 0;
+      _isFollowing = followingRes['is_following'] == true;
       _loading = false;
     });
 
@@ -102,6 +127,34 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
     });
   }
 
+  // ═══════════════ Actions ═══════════════
+  Future<void> _toggleFollow() async {
+    if (_loadingFollow || _isMe) return;
+    setState(() => _loadingFollow = true);
+
+    final res = await SocialService.toggleFollow(widget.userId);
+
+    if (!mounted) return;
+    setState(() => _loadingFollow = false);
+
+    if (res['success'] == true) {
+      final following = res['following'] == true;
+      setState(() {
+        _isFollowing = following;
+        _followersCount += following ? 1 : -1;
+        if (_followersCount < 0) _followersCount = 0;
+      });
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['message']?.toString() ?? 'فشل'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
   Future<void> _startChat() async {
     if (_startingChat) return;
     setState(() => _startingChat = true);
@@ -113,7 +166,7 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
 
     if (convId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('❌ فشل فتح المحادثة')),
+        const SnackBar(content: LText('❌ فشل فتح المحادثة')),
       );
       return;
     }
@@ -137,16 +190,50 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
     );
   }
 
+  void _openFollowers() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FollowersScreen(
+          userId: widget.userId,
+          userName: _profile?['name']?.toString(),
+        ),
+      ),
+    ).then((_) => _reloadFollowStats());
+  }
+
+  void _openFollowing() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FollowingScreen(
+          userId: widget.userId,
+          userName: _profile?['name']?.toString(),
+        ),
+      ),
+    ).then((_) => _reloadFollowStats());
+  }
+
+  Future<void> _reloadFollowStats() async {
+    final stats = await SocialService.fetchFollowStats(widget.userId);
+    if (!mounted) return;
+    setState(() {
+      _followersCount = stats['followers'] ?? 0;
+      _followingCount = stats['following'] ?? 0;
+    });
+  }
+
+  // ═══════════════ Build ═══════════════
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: _loading
           ? const Scaffold(body: AppLoader())
           : _error != null
               ? Scaffold(
                   appBar: AppBar(
-                    title: const Text('👤 الملف'),
+                    title: const LText('👤 الملف'),
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
                   ),
@@ -160,8 +247,7 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
     final p = _profile!;
     final name = p['name']?.toString() ?? 'مستخدم';
     final avatar = p['avatar_url']?.toString() ?? '';
-    final isVerified =
-        p['is_verified'] == 1 || p['is_verified'] == true;
+    final isVerified = p['is_verified'] == 1 || p['is_verified'] == true;
     final profession = p['profession']?.toString() ?? '';
 
     return NestedScrollView(
@@ -195,7 +281,7 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
         SliverToBoxAdapter(
           child: Column(
             children: [
-              // Info + Stats
+              // Info + Stats + Action
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -204,7 +290,7 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
                     const SizedBox(height: 12),
                     _metaInfo(p),
                     const SizedBox(height: 12),
-                    _actionButtons(),
+                    _actionButton(),
                   ],
                 ),
               ),
@@ -242,7 +328,7 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
     );
   }
 
-  // ============ Header ============
+  // ═══════════════ Header ═══════════════
   Widget _header(
       String name, String avatar, bool isVerified, String profession) {
     return Container(
@@ -320,29 +406,32 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
     );
   }
 
-  // ============ Stats ============
+  // ═══════════════ Stats Row (Followers/Following/Posts) ═══════════════
   Widget _statsRow() {
     return Row(
       children: [
         _statBox(
           icon: Icons.article_rounded,
           color: AppColors.primary,
-          value: '${_stats['posts'] ?? _posts.length}',
+          value: '${_posts.length}',
           label: 'منشور',
+          onTap: null,
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         _statBox(
-          icon: Icons.chat_bubble_rounded,
+          icon: Icons.people_alt_rounded,
           color: AppColors.info,
-          value: '${_stats['comments'] ?? 0}',
-          label: 'تعليق',
+          value: '$_followersCount',
+          label: 'متابع',
+          onTap: _openFollowers,
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         _statBox(
-          icon: Icons.emoji_emotions_rounded,
-          color: AppColors.warning,
-          value: '${_stats['reactions_given'] ?? 0}',
-          label: 'تفاعل',
+          icon: Icons.person_add_alt_1_rounded,
+          color: AppColors.success,
+          value: '$_followingCount',
+          label: 'يتابع',
+          onTap: _openFollowing,
         ),
       ],
     );
@@ -353,37 +442,45 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
     required Color color,
     required String value,
     required String label,
+    VoidCallback? onTap,
   }) {
     return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
+      child: Material(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.lg),
-          border: Border.all(color: color.withValues(alpha: 0.15)),
-          boxShadow: AppShadows.soft,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: color, size: 20),
-            const SizedBox(height: 6),
-            Text(value,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: color,
-                )),
-            const SizedBox(height: 2),
-            Text(label,
-                style: AppTextStyles.caption.copyWith(fontSize: 11)),
-          ],
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              border: Border.all(color: color.withValues(alpha: 0.15)),
+              boxShadow: AppShadows.soft,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: color, size: 20),
+                const SizedBox(height: 6),
+                Text(value,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: color,
+                    )),
+                const SizedBox(height: 2),
+                Text(label,
+                    style: AppTextStyles.caption.copyWith(fontSize: 11)),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 
-  // ============ Meta Info ============
+  // ═══════════════ Meta Info ═══════════════
   Widget _metaInfo(Map<String, dynamic> p) {
     final workplace = p['workplace']?.toString() ?? '';
     final locationName = p['location_name']?.toString() ?? '';
@@ -393,7 +490,7 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
     final hasMeta = workplace.isNotEmpty ||
         locationName.isNotEmpty ||
         bio.isNotEmpty ||
-        phone.isNotEmpty;
+        (_isMe && phone.isNotEmpty);
 
     if (!hasMeta) return const SizedBox.shrink();
 
@@ -409,7 +506,7 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (bio.isNotEmpty) ...[
-            Text('📝 نبذة', style: AppTextStyles.title.copyWith(fontSize: 13)),
+            LText('📝 نبذة', style: AppTextStyles.title.copyWith(fontSize: 13)),
             const SizedBox(height: 6),
             Text(bio, style: AppTextStyles.body),
             const SizedBox(height: 12),
@@ -421,8 +518,9 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
               if (workplace.isNotEmpty)
                 _chip(Icons.work_outline_rounded, workplace, AppColors.primary),
               if (locationName.isNotEmpty)
-                _chip(Icons.location_on_outlined, locationName, AppColors.flexy),
-              if (phone.isNotEmpty)
+                _chip(Icons.location_on_outlined, locationName,
+                    AppColors.flexy),
+              if (_isMe && phone.isNotEmpty)
                 _chip(Icons.phone_outlined, phone, AppColors.success),
             ],
           ),
@@ -444,19 +542,19 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
         children: [
           Icon(icon, size: 13, color: color),
           const SizedBox(width: 5),
-          Text(text,
+          Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12,
                 color: color,
                 fontWeight: FontWeight.w600,
-              )),
+              ))),
         ],
       ),
     );
   }
 
-  // ============ Action Buttons ============
-  Widget _actionButtons() {
+  // ═══════════════ Action Button ═══════════════
+  Widget _actionButton() {
     if (_isMe) {
       return SizedBox(
         width: double.infinity,
@@ -464,7 +562,7 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
         child: OutlinedButton.icon(
           onPressed: () => Navigator.pop(context),
           icon: const Icon(Icons.edit_rounded, size: 18),
-          label: const Text('هذا ملفك الشخصي',
+          label: const LText('هذا ملفك الشخصي',
               style: TextStyle(fontWeight: FontWeight.w700)),
           style: OutlinedButton.styleFrom(
             foregroundColor: AppColors.primary,
@@ -479,12 +577,14 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
 
     return Row(
       children: [
+        // زر المتابعة
         Expanded(
+          flex: 1,
           child: SizedBox(
             height: 46,
             child: ElevatedButton.icon(
-              onPressed: _startingChat ? null : _startChat,
-              icon: _startingChat
+              onPressed: _loadingFollow ? null : _toggleFollow,
+              icon: _loadingFollow
                   ? const SizedBox(
                       width: 16,
                       height: 16,
@@ -493,12 +593,47 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
                         strokeWidth: 2,
                       ),
                     )
-                  : const Icon(Icons.chat_bubble_rounded, size: 18),
-              label: const Text('دردشة',
-                  style: TextStyle(fontWeight: FontWeight.w700)),
+                  : Icon(
+                      _isFollowing
+                          ? Icons.person_remove_alt_1_rounded
+                          : Icons.person_add_alt_1_rounded,
+                      size: 18,
+                    ),
+              label: Text(
+                _isFollowing ? 'إلغاء المتابعة' : 'متابعة',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
+                backgroundColor:
+                    _isFollowing ? AppColors.textSecondary : AppColors.primary,
                 foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        // زر الدردشة
+        Expanded(
+          flex: 1,
+          child: SizedBox(
+            height: 46,
+            child: OutlinedButton.icon(
+              onPressed: _startingChat ? null : _startChat,
+              icon: _startingChat
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.chat_bubble_rounded, size: 18),
+              label: const LText('دردشة',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                side: const BorderSide(color: AppColors.primary, width: 1.5),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
@@ -510,7 +645,7 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
     );
   }
 
-  // ============ Posts Tab ============
+  // ═══════════════ Posts Tab ═══════════════
   Widget _postsTab() {
     if (_posts.isEmpty) {
       return ListView(
@@ -544,7 +679,7 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen>
     );
   }
 
-  // ============ Media Tab ============
+  // ═══════════════ Media Tab ═══════════════
   Widget _mediaTab() {
     final allMedia = <Map<String, dynamic>>[];
     for (final post in _posts) {

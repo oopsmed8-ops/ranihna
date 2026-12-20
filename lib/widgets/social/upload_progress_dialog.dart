@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
-import '../../theme/app_colors.dart';
+import '../../core/app_strings.dart';
 import '../../theme/app_radius.dart';
-import '../../theme/app_text_styles.dart';
 
 class UploadProgressDialog extends StatelessWidget {
-  final double progress; // 0.0 → 1.0
+  final double progress;
   final int currentIndex;
   final int totalFiles;
   final String currentFilename;
@@ -19,59 +18,105 @@ class UploadProgressDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final percent = (progress * 100).clamp(0, 100).toStringAsFixed(0);
 
     return Dialog(
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
+      backgroundColor: cs.surface,
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.cloud_upload_rounded,
-                color: AppColors.primary, size: 48),
-            const SizedBox(height: 12),
-            Text('جاري الرفع...', style: AppTextStyles.h3),
-            const SizedBox(height: 4),
-            if (totalFiles > 1)
-              Text(
-                'ملف ${currentIndex + 1} من $totalFiles',
-                style: AppTextStyles.caption,
+            // ═══ Icon ═══
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: cs.primary.withValues(alpha: .12),
+                shape: BoxShape.circle,
               ),
+              child: Icon(
+                Icons.cloud_upload_rounded,
+                color: cs.primary,
+                size: 36,
+              ),
+            ),
             const SizedBox(height: 16),
 
-            // Progress bar
+            // ═══ Title ═══
+            Text(
+              AppStrings.t(
+                'جاري الرفع...',
+                'Uploading...',
+                'Téléchargement...',
+              ),
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+                color: cs.onSurface,
+              ),
+            ),
+
+            // ═══ File counter ═══
+            if (totalFiles > 1) ...[
+              const SizedBox(height: 4),
+              Text(
+                AppStrings.t(
+                  'ملف ${currentIndex + 1} من $totalFiles',
+                  'File ${currentIndex + 1} of $totalFiles',
+                  'Fichier ${currentIndex + 1} sur $totalFiles',
+                ),
+                style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+              ),
+            ],
+
+            const SizedBox(height: 20),
+
+            // ═══ Progress Bar ═══
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: LinearProgressIndicator(
                 value: progress,
                 minHeight: 10,
-                backgroundColor: AppColors.border,
-                valueColor:
-                    const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                backgroundColor: cs.surfaceContainerHighest,
+                valueColor: AlwaysStoppedAnimation<Color>(cs.primary),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
 
+            // ═══ Filename + Percent ═══
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(
                   child: Text(
                     currentFilename,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.caption.copyWith(fontSize: 11),
+                    style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
                   ),
                 ),
-                Text(
-                  '$percent%',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.primary,
-                    fontSize: 14,
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.primary.withValues(alpha: .12),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$percent%',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      color: cs.primary,
+                      fontSize: 12.5,
+                    ),
                   ),
                 ),
               ],

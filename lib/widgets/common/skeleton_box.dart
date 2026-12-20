@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../theme/app_colors.dart';
 
 class SkeletonBox extends StatefulWidget {
   final double width;
@@ -15,13 +14,11 @@ class SkeletonBox extends StatefulWidget {
     this.shape = BoxShape.rectangle,
   });
 
-  const SkeletonBox.circle({
-    super.key,
-    required double size,
-  })  : width = size,
-        height = size,
-        radius = 0,
-        shape = BoxShape.circle;
+  const SkeletonBox.circle({super.key, required double size})
+    : width = size,
+      height = size,
+      radius = 0,
+      shape = BoxShape.circle;
 
   @override
   State<SkeletonBox> createState() => _SkeletonBoxState();
@@ -39,9 +36,10 @@ class _SkeletonBoxState extends State<SkeletonBox>
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     )..repeat(reverse: true);
-    _anim = Tween<double>(begin: 0.4, end: 1.0).animate(
-      CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut),
-    );
+    _anim = Tween<double>(
+      begin: 0.4,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
   }
 
   @override
@@ -52,6 +50,14 @@ class _SkeletonBoxState extends State<SkeletonBox>
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    // Base color يتكيف مع الوضع
+    final baseColor = isDark
+        ? cs.surfaceContainerHighest.withValues(alpha: .55)
+        : cs.outlineVariant.withValues(alpha: .35);
+
     return AnimatedBuilder(
       animation: _anim,
       builder: (_, __) => Opacity(
@@ -60,7 +66,7 @@ class _SkeletonBoxState extends State<SkeletonBox>
           width: widget.width,
           height: widget.height,
           decoration: BoxDecoration(
-            color: AppColors.border,
+            color: baseColor,
             shape: widget.shape,
             borderRadius: widget.shape == BoxShape.circle
                 ? null

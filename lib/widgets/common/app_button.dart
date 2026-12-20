@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import '../../theme/app_colors.dart';
 import '../../theme/app_radius.dart';
 
+import 'package:test_flutter/widgets/common/safe_row.dart';
 class AppButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
@@ -9,6 +9,9 @@ class AppButton extends StatelessWidget {
   final IconData? icon;
   final Color? color;
   final bool outlined;
+
+  /// ✅ جديد — حجم مخصص
+  final double height;
 
   const AppButton({
     super.key,
@@ -18,23 +21,39 @@ class AppButton extends StatelessWidget {
     this.icon,
     this.color,
     this.outlined = false,
+    this.height = 52,
   });
 
   @override
   Widget build(BuildContext context) {
-    final c = color ?? AppColors.primary;
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final c = color ?? cs.primary;
+
+    // نص الزر — لون مناسب حسب الوضع
+    final fgColor = outlined
+        ? c
+        : (isDark && color == null
+              ? cs.onPrimary
+              : (color == null ? cs.onPrimary : Colors.white));
 
     if (outlined) {
       return SizedBox(
         width: double.infinity,
-        height: 52,
+        height: height,
         child: OutlinedButton.icon(
           onPressed: loading ? null : onPressed,
-          icon: icon != null ? Icon(icon, size: 18) : const SizedBox.shrink(),
+          icon: loading
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: c),
+                )
+              : (icon != null ? Icon(icon, size: 18) : const SizedBox.shrink()),
           label: Text(label),
           style: OutlinedButton.styleFrom(
-            foregroundColor: c,
-            side: BorderSide(color: c, width: 1.4),
+            foregroundColor: fgColor,
+            side: BorderSide(color: c.withValues(alpha: .7), width: 1.4),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
@@ -45,25 +64,42 @@ class AppButton extends StatelessWidget {
 
     return SizedBox(
       width: double.infinity,
-      height: 52,
+      height: height,
       child: ElevatedButton(
         onPressed: loading ? null : onPressed,
-        style: ElevatedButton.styleFrom(backgroundColor: c),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: c,
+          foregroundColor: fgColor,
+          disabledBackgroundColor: c.withValues(alpha: .5),
+          disabledForegroundColor: fgColor.withValues(alpha: .7),
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+        ),
         child: loading
-            ? const SizedBox(
-                width: 22, height: 22,
+            ? SizedBox(
+                width: 22,
+                height: 22,
                 child: CircularProgressIndicator(
-                  color: Colors.white, strokeWidth: 2.5,
+                  color: fgColor,
+                  strokeWidth: 2.5,
                 ),
               )
-            : Row(
+            : SafeRow(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (icon != null) ...[
                     Icon(icon, size: 18),
                     const SizedBox(width: 8),
                   ],
-                  Text(label),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14.5,
+                    ),
+                  ),
                 ],
               ),
       ),

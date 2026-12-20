@@ -24,11 +24,14 @@ class AutoFooterControllerState extends State<AutoFooterController> {
   bool get isVisible => _visible;
 
   // ============================================================
-  // Show (يُستدعى من الخارج)
-  // ============================================================
   void show() {
     if (!mounted) return;
-    if (_visible) return;
+    if (_visible) {
+      // مدّد العرض بدل التجاهل
+      _hideTimer?.cancel();
+      _hideTimer = Timer(widget.displayDuration, _hide);
+      return;
+    }
 
     setState(() => _visible = true);
 
@@ -37,8 +40,10 @@ class AutoFooterControllerState extends State<AutoFooterController> {
   }
 
   // ============================================================
-  // Hide
-  // ============================================================
+  void hide() {
+    _hide();
+  }
+
   void _hide() {
     _hideTimer?.cancel();
     if (!mounted) return;
@@ -51,32 +56,27 @@ class AutoFooterControllerState extends State<AutoFooterController> {
     super.dispose();
   }
 
+  // ============================================================
   @override
   Widget build(BuildContext context) {
     return Stack(
       children: [
         widget.child,
 
-        // ✅ الفوتر يظهر فقط عند الحاجة
-        if (_visible)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: AnimatedSlide(
-              offset: Offset.zero,
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOut,
-              child: AnimatedOpacity(
-                opacity: _visible ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 300),
-                child: Material(
-                  color: Colors.transparent,
-                  child: widget.footer,
-                ),
-              ),
-            ),
+        // ✅ الفوتر يظهر بحركة سلسة (Slide + Fade)
+        AnimatedPositioned(
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+          left: 0,
+          right: 0,
+          bottom: _visible ? 0 : -260,
+          child: AnimatedOpacity(
+            opacity: _visible ? 1 : 0,
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOut,
+            child: Material(color: Colors.transparent, child: widget.footer),
           ),
+        ),
       ],
     );
   }

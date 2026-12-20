@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../core/app_strings.dart';
+import '../core/localized_text.dart';
 import 'package:flutter/services.dart';
 import '../core/tracking_manager.dart';
 import '../models/delivery_model.dart';
@@ -9,6 +11,7 @@ import '../theme/app_shadows.dart';
 import '../theme/app_text_styles.dart';
 import 'orders_screen.dart';
 
+import 'package:test_flutter/widgets/common/safe_row.dart';
 class DeliveryScreen extends StatefulWidget {
   const DeliveryScreen({super.key});
 
@@ -117,8 +120,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       backgroundColor: Colors.transparent,
       builder: (_) => Container(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        decoration: const BoxDecoration(
-          color: AppColors.surface,
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: SafeArea(
@@ -137,21 +140,21 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              Text('تأكيد طلب التوصيل',
+              Text(AppStrings.confirmDelivery,
                   style: AppTextStyles.h3, textAlign: TextAlign.center),
               const SizedBox(height: 20),
-              _row('النوع', '${_type.icon} ${_type.label}'),
-              _row('الحجم', '${_size.icon} ${_size.label}'),
-              _row('من', _fromCtrl.text),
-              _row('إلى', _toCtrl.text),
-              _row('المستلم', _nameCtrl.text),
-              _row('الهاتف', DeliveryService.formatPhone(_phoneCtrl.text)),
+              _row(AppStrings.auto('النوع'), '${_type.icon} ${_type.label}'),
+              _row(AppStrings.auto('الحجم'), '${_size.icon} ${_size.label}'),
+              _row(AppStrings.auto('من'), _fromCtrl.text),
+              _row(AppStrings.auto('إلى'), _toCtrl.text),
+              _row(AppStrings.auto('المستلم'), _nameCtrl.text),
+              _row(AppStrings.auto('الهاتف'), DeliveryService.formatPhone(_phoneCtrl.text)),
               const Divider(height: 24),
-              _row('تكلفة التوصيل', '${_type.price.toStringAsFixed(0)} DA'),
+              _row(AppStrings.auto('تكلفة التوصيل'), '${_type.price.toStringAsFixed(0)} DA'),
               if (_size.extraCost > 0)
-                _row('زيادة الحجم', '+${_size.extraCost.toStringAsFixed(0)} DA'),
+                _row(AppStrings.auto('زيادة الحجم'), '+${_size.extraCost.toStringAsFixed(0)} DA'),
               const Divider(height: 24),
-              _row('المجموع', '${_total.toStringAsFixed(0)} DA',
+              _row(AppStrings.auto('المجموع'), '${_total.toStringAsFixed(0)} DA',
                   bold: true, color: AppColors.success, large: true),
               const SizedBox(height: 24),
               Row(
@@ -167,7 +170,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                         ),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
-                      child: const Text('إلغاء'),
+                      child: Text(AppStrings.cancel),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -176,7 +179,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                     child: ElevatedButton.icon(
                       onPressed: () => Navigator.pop(context, true),
                       icon: const Icon(Icons.check_circle_rounded, size: 18),
-                      label: const Text('تأكيد'),
+                      label: Text(AppStrings.confirm),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF26A69A),
                         foregroundColor: Colors.white,
@@ -251,7 +254,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              Text('🚚 طلب التوصيل جاهز',
+              Text('🚚 ${AppStrings.deliveryReady}',
                   style: AppTextStyles.h3, textAlign: TextAlign.center),
               const SizedBox(height: 8),
               if (orderId != null)
@@ -292,7 +295,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                         ),
                         padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
-                      child: const Text('حسناً'),
+                      child: Text(AppStrings.ok),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -309,7 +312,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                         );
                       },
                       icon: const Icon(Icons.receipt_long_rounded, size: 18),
-                      label: const Text('طلباتي'),
+                      label: Text(AppStrings.myOrders),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF26A69A),
                         foregroundColor: Colors.white,
@@ -343,11 +346,12 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('🚚 التوصيل'),
-        backgroundColor: const Color(0xFF26A69A),
-        foregroundColor: Colors.white,
+        title: Text('🚚 ${AppStrings.delivery}'),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
+        surfaceTintColor: Colors.transparent,
       ),
       body: SafeArea(
         child: ListView(
@@ -355,37 +359,37 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           children: [
             _hero(),
             const SizedBox(height: 20),
-            _sectionTitle('① نوع التوصيل', '1'),
+            _sectionTitle(AppStrings.auto('① نوع التوصيل'), '1'),
             const SizedBox(height: 10),
             _buildTypes(),
             const SizedBox(height: 20),
-            _sectionTitle('② حجم الطرد', '2'),
+            _sectionTitle(AppStrings.auto('② حجم الطرد'), '2'),
             const SizedBox(height: 10),
             _buildSizes(),
             const SizedBox(height: 20),
-            _sectionTitle('③ عنوان الاستلام', '3'),
+            _sectionTitle(AppStrings.auto('③ عنوان الاستلام'), '3'),
             const SizedBox(height: 10),
             _buildAddressField(
               controller: _fromCtrl,
               icon: Icons.location_on_rounded,
-              hint: 'من أين نستلم الطرد؟',
+              hint: AppStrings.auto('من أين نستلم الطرد؟'),
             ),
             const SizedBox(height: 20),
-            _sectionTitle('④ عنوان التسليم', '4'),
+            _sectionTitle(AppStrings.auto('④ عنوان التسليم'), '4'),
             const SizedBox(height: 10),
             _buildAddressField(
               controller: _toCtrl,
               icon: Icons.location_on_outlined,
-              hint: 'إلى أين نوصّل الطرد؟',
+              hint: AppStrings.auto('إلى أين نوصّل الطرد؟'),
             ),
             const SizedBox(height: 20),
-            _sectionTitle('⑤ بيانات المستلم', '5'),
+            _sectionTitle(AppStrings.auto('⑤ بيانات المستلم'), '5'),
             const SizedBox(height: 10),
             _buildNameField(),
             const SizedBox(height: 10),
             _buildPhoneField(),
             const SizedBox(height: 20),
-            _sectionTitle('⑥ ملاحظات', '6'),
+            _sectionTitle(AppStrings.auto('⑥ ملاحظات'), '6'),
             const SizedBox(height: 10),
             _buildNotesField(),
             const SizedBox(height: 24),
@@ -425,18 +429,18 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 color: Colors.white, size: 32),
           ),
           const SizedBox(width: 14),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('نوصّل طردك بأمان',
+                Text(AppStrings.deliverSafely,
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
                     )),
                 SizedBox(height: 4),
-                Text('من مكانك إلى أي عنوان',
+                Text(AppStrings.fromYourPlace,
                     style: TextStyle(color: Colors.white70, fontSize: 12)),
               ],
             ),
@@ -447,7 +451,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
   }
 
   Widget _sectionTitle(String title, String number) {
-    return Row(
+    return SafeRow(
       children: [
         Container(
           width: 28,
@@ -541,7 +545,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
   }
 
   Widget _buildSizes() {
-    return Row(
+    return SafeRow(
       children: PackageSize.values.map((size) {
         final selected = _size == size;
         return Expanded(
@@ -611,7 +615,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: AppColors.border),
       ),
@@ -639,7 +643,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: AppColors.border),
       ),
@@ -651,8 +655,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           Expanded(
             child: TextField(
               controller: _nameCtrl,
-              decoration: const InputDecoration(
-                hintText: 'اسم المستلم',
+              decoration: InputDecoration(
+                hintText: AppStrings.recipientName,
                 border: InputBorder.none,
               ),
             ),
@@ -675,7 +679,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(
           color: hasError ? AppColors.error : AppColors.border,
@@ -721,7 +725,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: AppColors.border),
       ),
@@ -734,8 +738,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             child: TextField(
               controller: _notesCtrl,
               maxLines: 2,
-              decoration: const InputDecoration(
-                hintText: 'ملاحظات إضافية (اختياري)',
+              decoration: InputDecoration(
+                hintText: AppStrings.additionalNotesOptional,
                 border: InputBorder.none,
               ),
             ),
@@ -763,10 +767,10 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       ),
       child: Column(
         children: [
-          _row('التوصيل', '${_type.price.toStringAsFixed(0)} DA'),
+          _row(AppStrings.auto('التوصيل'), '${_type.price.toStringAsFixed(0)} DA'),
           if (_size.extraCost > 0) ...[
             const SizedBox(height: 6),
-            _row('الحجم (${_size.label})',
+            _row(AppStrings.auto('الحجم (${_size.label})'),
                 '+${_size.extraCost.toStringAsFixed(0)} DA',
                 color: AppColors.warning),
           ],
@@ -774,9 +778,9 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             padding: EdgeInsets.symmetric(vertical: 10),
             child: Divider(height: 1),
           ),
-          Row(
+          SafeRow(
             children: [
-              Text('المجموع',
+              Text(AppStrings.total,
                   style: AppTextStyles.h3.copyWith(fontSize: 15)),
               const Spacer(),
               Text(
@@ -809,7 +813,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               )
             : const Icon(Icons.local_shipping_rounded),
         label: Text(
-          _submitting ? 'جاري الإرسال...' : '🚚 تأكيد التوصيل',
+          _submitting ? AppStrings.auto('جاري الإرسال...') : AppStrings.auto('🚚 تأكيد التوصيل'),
           style: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w800,

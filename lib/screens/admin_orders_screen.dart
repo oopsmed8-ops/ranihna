@@ -1,363 +1,880 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import '../core/app_strings.dart';
+import '../core/app_locale.dart';
 import '../services/admin_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
-import '../theme/app_text_styles.dart';
-import '../widgets/common/app_empty.dart';
-import '../widgets/common/app_error.dart';
-import '../widgets/common/app_loader.dart';
+import '../theme/app_shadows.dart';
+import 'admin_order_details_screen.dart';
 import 'user_profile_view_screen.dart';
 
+import 'package:test_flutter/widgets/common/safe_row.dart';
 class AdminOrdersScreen extends StatefulWidget {
   const AdminOrdersScreen({super.key});
-
   @override
   State<AdminOrdersScreen> createState() => _AdminOrdersScreenState();
 }
 
-class _AdminOrdersScreenState extends State<AdminOrdersScreen>
-    with SingleTickerProviderStateMixin {
-  // ============================================================
-  // Config
-  // ============================================================
-  static const int _pageSize = 20;
-  static const double _loadMoreThreshold = 600; // px from bottom
+class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
+  static const _pageSize = 25;
+  final _search = TextEditingController();
+  final _scroll = ScrollController();
+  final _items = <Map<String, dynamic>>[];
+  final _selected = <String>{};
 
-  late TabController _tabCtrl;
-
-  static const List<_OrderTab> _tabs = [
-    _OrderTab(key: 'all', label: 'الكل', icon: '📋'),
-    _OrderTab(key: 'product', label: 'متجر', icon: '🛍️'),
-    _OrderTab(key: 'flexy', label: 'فليكسي', icon: '📱'),
-    _OrderTab(key: 'delivery', label: 'توصيل', icon: '🚚'),
-    _OrderTab(key: 'installment', label: 'تقسيط', icon: '💰'),
-    _OrderTab(key: 'repair', label: 'صيانة', icon: '🔧'),
-  ];
-
-  // ✅ Pagination state (per tab)
-  final Map<String, List<Map<String, dynamic>>> _items = {};
-  final Map<String, bool> _loading = {};
-  final Map<String, bool> _loadingMore = {};
-  final Map<String, bool> _hasMore = {};
-  final Map<String, int> _total = {};
-  final Map<String, int> _offset = {};
-  final Map<String, ScrollController> _scrollCtrls = {};
-  final Map<String, String?> _errors = {};
-
-  bool _initialLoad = true;
-
-  // Selection
-  bool _selectionMode = false;
-  final Set<String> _selectedIds = {};
+  String _scope = 'current';
+  String _type = 'all';
+  String _status = 'all';
+  bool _loading = true;
+  bool _loadingMore = false;
+  bool _hasMore = false;
+  int _total = 0;
+  String? _error;
+  bool _bulkBusy = false;
 
   @override
   void initState() {
     super.initState();
-    _tabCtrl = TabController(length: _tabs.length, vsync: this);
-    _tabCtrl.addListener(_onTabChanged);
-    _initialLoadTab('all');
+    _scroll.addListener(_onScroll);
+    _load(reset: true);
   }
 
   @override
   void dispose() {
-    _tabCtrl.removeListener(_onTabChanged);
-    _tabCtrl.dispose();
-    for (final c in _scrollCtrls.values) {
-      c.dispose();
-    }
+    _search.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
-  void _onTabChanged() {
-    if (_tabCtrl.indexIsChanging) return;
+  void _onScroll() {
+    if (_scroll.hasClients &&
+        _scroll.position.pixels >= _scroll.position.maxScrollExtent - 500) {
+      _loadMore();
+    }
+  }
 
-    if (_selectionMode) {
+  // ============================================================
+  // Load
+  // ============================================================
+  Future<void> _load({bool reset = false}) async {
+    if (_loadingMore) return;
+    if (!reset && _loading) return;
+    if (reset) {
       setState(() {
-        _selectionMode = false;
-        _selectedIds.clear();
+        _loading = true;
+        _error = null;
+        _items.clear();
+        _selected.clear();
       });
     }
+    try {
+      if (_scope == 'user_deleted') {
+        final result = await AdminService.fetchUserDeletedOrders(
+          limit: _pageSize,
+          offset: 0,
+        );
+        var list = result.items;
 
-    final tab = _tabs[_tabCtrl.index];
-    if (!_items.containsKey(tab.key)) {
-      _initialLoadTab(tab.key);
+        if (_type != 'all') {
+          list = list.where((o) {
+            final t = o['_kind'] == 'repair'
+                ? 'repair'
+                : (o['order_type']?.toString() ?? 'product');
+            return t == _type;
+          }).toList();
+        }
+
+        final q = _search.text.trim().toLowerCase();
+        if (q.isNotEmpty) {
+          list = list.where((o) {
+            final name = '${o['user_name'] ?? ''}'.toLowerCase();
+            final code = '${o['order_code'] ?? ''}'.toLowerCase();
+            final items = '${o['items'] ?? ''}'.toLowerCase();
+            return name.contains(q) || code.contains(q) || items.contains(q);
+          }).toList();
+        }
+
+        if (!mounted) return;
+        setState(() {
+          _items.addAll(list);
+          _total = list.length;
+          _hasMore = false;
+          _loading = false;
+        });
+        return;
+      }
+
+      if (_type == 'payment') {
+        final payments = await AdminService.fetchPayments(
+          status: _status == 'all' ? null : _status,
+          limit: 200,
+          offset: 0,
+        );
+        var list = payments;
+        final q = _search.text.trim().toLowerCase();
+        if (q.isNotEmpty) {
+          list = list.where((p) {
+            return '${p['user_name'] ?? ''} ${p['purpose'] ?? ''} ${p['status'] ?? ''}'
+                .toLowerCase()
+                .contains(q);
+          }).toList();
+        }
+        if (!mounted) return;
+        setState(() {
+          _items.addAll(list);
+          _total = list.length;
+          _hasMore = false;
+          _loading = false;
+        });
+        return;
+      }
+
+      final result = await AdminService.fetchOrdersPaged(
+        type: _type,
+        status: _status,
+        search: _search.text,
+        scope: _scope,
+        limit: _pageSize,
+        offset: 0,
+      );
+      if (!mounted) return;
+      setState(() {
+        _items.addAll(result.items);
+        _total = result.total;
+        _hasMore = result.hasMore;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = AppStrings.t(
+          'تعذّر تحميل الطلبات',
+          'Could not load orders',
+          'Impossible de charger les commandes',
+        );
+      });
     }
   }
 
-  ScrollController _getScrollCtrl(String tabKey) {
-    return _scrollCtrls.putIfAbsent(tabKey, () {
-      final ctrl = ScrollController();
-      ctrl.addListener(() => _onScroll(tabKey));
-      return ctrl;
+  Future<void> _loadMore() async {
+    if (_loading || _loadingMore || !_hasMore) return;
+    if (_scope == 'user_deleted' || _type == 'payment') return;
+
+    setState(() => _loadingMore = true);
+
+    final result = await AdminService.fetchOrdersPaged(
+      type: _type,
+      status: _status,
+      search: _search.text,
+      scope: _scope,
+      limit: _pageSize,
+      offset: _items.length,
+    );
+    if (!mounted) return;
+
+    final existing = _items.map(_key).toSet();
+    setState(() {
+      _items.addAll(result.items.where((e) => !existing.contains(_key(e))));
+      _hasMore = result.hasMore;
+      _loadingMore = false;
     });
   }
 
-  void _onScroll(String tabKey) {
-    final ctrl = _scrollCtrls[tabKey];
-    if (ctrl == null || !ctrl.hasClients) return;
+  // ============================================================
+  // Helpers
+  // ============================================================
+  String _key(Map<String, dynamic> x) => '${x['_kind'] ?? 'order'}:${x['id']}';
 
-    final position = ctrl.position;
-    final threshold = position.maxScrollExtent - _loadMoreThreshold;
+  double _num(dynamic v) =>
+      v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
 
-    if (position.pixels >= threshold) {
-      _loadMore(tabKey);
+  DateTime _date(dynamic v) {
+    try {
+      return DateTime.parse('$v'.replaceFirst(' ', 'T'));
+    } catch (_) {
+      return DateTime(2000);
+    }
+  }
+
+  bool _isUserDeleted(Map<String, dynamic> o) {
+    final v = o['deleted_by_user'];
+    return v == 1 || v == true;
+  }
+
+  bool _isArchived(Map<String, dynamic> o) {
+    final v = o['is_archived'];
+    return v == 1 || v == true;
+  }
+
+  bool _isCancelled(Map<String, dynamic> o) {
+    return o['status']?.toString() == 'cancelled';
+  }
+
+  // ============================================================
+  // Theme-aware colors
+  // ============================================================
+  bool _isDark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
+
+  Color _surface(BuildContext c) => Theme.of(c).colorScheme.surface;
+
+  Color _surfaceAlt(BuildContext c) =>
+      Theme.of(c).colorScheme.surfaceContainerHighest;
+
+  Color _textPrimary(BuildContext c) => Theme.of(c).colorScheme.onSurface;
+
+  Color _textSecondary(BuildContext c) =>
+      Theme.of(c).colorScheme.onSurfaceVariant;
+
+  Color _textHint(BuildContext c) =>
+      Theme.of(c).colorScheme.onSurfaceVariant.withValues(alpha: .55);
+
+  Color _border(BuildContext c) =>
+      Theme.of(c).colorScheme.outlineVariant.withValues(alpha: .35);
+
+  // ============================================================
+  // Filters
+  // ============================================================
+  Future<void> _changeFilters({
+    String? scope,
+    String? type,
+    String? status,
+  }) async {
+    setState(() {
+      if (scope != null) _scope = scope;
+      if (type != null) _type = type;
+      if (status != null) _status = status;
+      _selected.clear();
+    });
+    await _load(reset: true);
+  }
+
+  Future<void> _searchNow() => _load(reset: true);
+
+  Future<void> _open(Map<String, dynamic> item) async {
+    if (item['_kind'] == 'payment' || _type == 'payment') return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => AdminOrderDetailsScreen(order: item)),
+    );
+    if (mounted) _load(reset: true);
+  }
+
+  void _openCustomerProfile(Map<String, dynamic> item) {
+    final uid = item['user_id'];
+    if (uid is! int || uid <= 0) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => UserProfileViewScreen(userId: uid)),
+    );
+  }
+
+  // ============================================================
+  // Labels
+  // ============================================================
+  String _itemType(Map<String, dynamic> o) => o['_kind'] == 'repair'
+      ? 'repair'
+      : (o['order_type']?.toString() ?? 'product');
+
+  String _typeLabel(String type) {
+    switch (type) {
+      case 'product':
+        return AppStrings.t('متجر', 'Store', 'Boutique');
+      case 'flexy':
+        return AppStrings.t('فليكسي', 'Flexy', 'Flexy');
+      case 'delivery':
+        return AppStrings.t('توصيل', 'Delivery', 'Livraison');
+      case 'installment':
+        return AppStrings.t('تقسيط', 'Installment', 'Échelonné');
+      case 'repair':
+        return AppStrings.t('صيانة', 'Repair', 'Réparation');
+      case 'payment':
+        return AppStrings.t('دفع', 'Payment', 'Paiement');
+      default:
+        return AppStrings.t('طلب', 'Order', 'Commande');
+    }
+  }
+
+  IconData _typeIcon(String type) {
+    switch (type) {
+      case 'product':
+        return Icons.shopping_bag_rounded;
+      case 'flexy':
+        return Icons.phone_android_rounded;
+      case 'delivery':
+        return Icons.local_shipping_rounded;
+      case 'installment':
+        return Icons.account_balance_wallet_rounded;
+      case 'repair':
+        return Icons.build_circle_rounded;
+      case 'payment':
+        return Icons.payments_rounded;
+      default:
+        return Icons.receipt_long_rounded;
+    }
+  }
+
+  Color _typeColor(String type, BuildContext c) {
+    final isDark = _isDark(c);
+    switch (type) {
+      case 'product':
+        return isDark ? const Color(0xFFFF8A8A) : AppColors.store;
+      case 'flexy':
+        return isDark ? const Color(0xFF6CD3EC) : AppColors.flexy;
+      case 'delivery':
+        return isDark ? const Color(0xFF4DD0C1) : const Color(0xFF26A69A);
+      case 'installment':
+        return isDark ? const Color(0xFFC58AE0) : const Color(0xFF9C5AC5);
+      case 'repair':
+        return isDark ? const Color(0xFF72DED4) : AppColors.repair;
+      case 'payment':
+        return isDark ? const Color(0xFFB39DDB) : const Color(0xFF7E57C2);
+      default:
+        return Theme.of(c).colorScheme.primary;
+    }
+  }
+
+  String _statusLabel(String s) {
+    switch (s) {
+      case 'pending':
+        return AppStrings.t('قيد الانتظار', 'Pending', 'En attente');
+      case 'confirmed':
+        return AppStrings.t('مؤكد', 'Confirmed', 'Confirmée');
+      case 'processing':
+        return AppStrings.t('قيد المعالجة', 'Processing', 'En traitement');
+      case 'delivered':
+        return AppStrings.t('تم التسليم', 'Delivered', 'Livrée');
+      case 'cancelled':
+        return AppStrings.t('ملغي', 'Cancelled', 'Annulée');
+      case 'in_progress':
+        return AppStrings.t('قيد التنفيذ', 'In progress', 'En cours');
+      case 'completed':
+        return AppStrings.t('مكتمل', 'Completed', 'Terminée');
+      case 'rejected':
+        return AppStrings.t('مرفوض', 'Rejected', 'Rejetée');
+      default:
+        return s;
+    }
+  }
+
+  Color _statusColor(String s, BuildContext c) {
+    final isDark = _isDark(c);
+    switch (s) {
+      case 'pending':
+        return isDark ? const Color(0xFFFFB74D) : AppColors.pending;
+      case 'confirmed':
+        return isDark ? const Color(0xFF64B5F6) : AppColors.confirmed;
+      case 'processing':
+      case 'in_progress':
+        return isDark ? const Color(0xFFBA68C8) : AppColors.processing;
+      case 'delivered':
+      case 'completed':
+        return isDark ? const Color(0xFF81C784) : AppColors.delivered;
+      case 'cancelled':
+        return isDark ? const Color(0xFFEF9A9A) : AppColors.cancelled;
+      case 'rejected':
+        return isDark ? const Color(0xFFEF9A9A) : AppColors.error;
+      default:
+        return _textSecondary(c);
+    }
+  }
+
+  int _attachmentsCount(Map<String, dynamic> o) {
+    final a = o['attachments'];
+    if (a is List) return a.length;
+    final m = o['media'];
+    if (m is List) return m.length;
+    try {
+      final x = jsonDecode('${o['attachments_json'] ?? ''}');
+      return x is List ? x.length : 0;
+    } catch (_) {
+      return 0;
     }
   }
 
   // ============================================================
-  // Load Initial Tab
+  // Actions
   // ============================================================
-  Future<void> _initialLoadTab(String tabKey) async {
-    setState(() {
-      _loading[tabKey] = true;
-      _errors[tabKey] = null;
-      _offset[tabKey] = 0;
-      _hasMore[tabKey] = true;
-      _items[tabKey] = [];
-    });
-
-    final result = await AdminService.fetchOrdersPaged(
-      type: tabKey,
-      limit: _pageSize,
-      offset: 0,
+  Future<void> _archiveOne(Map<String, dynamic> item) async {
+    final id = item['id'];
+    if (id is! int) return;
+    final ok = await _confirm(
+      AppStrings.t('أرشفة الطلب', 'Archive order', 'Archiver la commande'),
+      AppStrings.t(
+        'سيُنقل الطلب إلى الأرشيف.',
+        'The order will be moved to archive.',
+        'La commande sera archivée.',
+      ),
+      confirmText: AppStrings.t('أرشفة', 'Archive', 'Archiver'),
+      confirmColor: AppColors.warning,
     );
-
+    if (!ok) return;
+    final res = _itemType(item) == 'repair'
+        ? await AdminService.archiveRepairRequest(id)
+        : await AdminService.archiveOrder(id);
     if (!mounted) return;
-
-    setState(() {
-      _items[tabKey] = result.items;
-      _total[tabKey] = result.total;
-      _hasMore[tabKey] = result.hasMore;
-      _offset[tabKey] = result.items.length;
-      _loading[tabKey] = false;
-      _initialLoad = false;
-    });
+    _snack(res['message']?.toString() ?? '');
+    if (res['success'] == true) _load(reset: true);
   }
 
-  // ============================================================
-  // Load More (Infinite Scroll)
-  // ============================================================
-  Future<void> _loadMore(String tabKey) async {
-    if (_loadingMore[tabKey] == true) return;
-    if (_hasMore[tabKey] != true) return;
-    if (_loading[tabKey] == true) return;
-
-    setState(() => _loadingMore[tabKey] = true);
-
-    final currentOffset = _offset[tabKey] ?? 0;
-
-    final result = await AdminService.fetchOrdersPaged(
-      type: tabKey,
-      limit: _pageSize,
-      offset: currentOffset,
+  Future<void> _unarchiveOne(Map<String, dynamic> item) async {
+    final id = item['id'];
+    if (id is! int) return;
+    final ok = await _confirm(
+      AppStrings.t('إلغاء الأرشفة', 'Unarchive', 'Désarchiver'),
+      AppStrings.t(
+        'سيعود الطلب إلى القائمة الحالية.',
+        'The order will return to current list.',
+        'La commande reviendra à la liste actuelle.',
+      ),
+      confirmText: AppStrings.t('إلغاء', 'Unarchive', 'Désarchiver'),
+      confirmColor: AppColors.info,
     );
-
+    if (!ok) return;
+    final res = _itemType(item) == 'repair'
+        ? await AdminService.unarchiveRepairRequest(id)
+        : await AdminService.unarchiveOrder(id);
     if (!mounted) return;
+    _snack(res['message']?.toString() ?? '');
+    if (res['success'] == true) _load(reset: true);
+  }
 
-    setState(() {
-      final existing = _items[tabKey] ?? [];
+  Future<void> _restoreUserDeleted(Map<String, dynamic> item) async {
+    final id = item['id'];
+    if (id is! int) return;
+    final ok = await _confirm(
+      AppStrings.t('استعادة الطلب', 'Restore order', 'Restaurer'),
+      AppStrings.t(
+        'سيُستعاد الطلب ويظهر في قائمة المستخدم.',
+        'The order will be restored to the user\'s list.',
+        'La commande sera restaurée.',
+      ),
+      confirmText: AppStrings.t('استعادة', 'Restore', 'Restaurer'),
+      confirmColor: AppColors.success,
+    );
+    if (!ok) return;
+    final res = await AdminService.restoreUserDeletedOrder(id);
+    if (!mounted) return;
+    _snack(res['message']?.toString() ?? '');
+    if (res['success'] == true) _load(reset: true);
+  }
 
-      // ✅ تفادي التكرار (خاصة في تبويب "الكل")
-      final existingIds = existing.map((o) => _itemKey(tabKey, o)).toSet();
-      final newItems = result.items
-          .where((o) => !existingIds.contains(_itemKey(tabKey, o)))
-          .toList();
-
-      _items[tabKey] = [...existing, ...newItems];
-      _offset[tabKey] = currentOffset + result.items.length;
-      _hasMore[tabKey] = result.hasMore;
-      _loadingMore[tabKey] = false;
-    });
+  Future<void> _deleteOne(Map<String, dynamic> item) async {
+    final id = item['id'];
+    if (id is! int) return;
+    final ok = await _confirm(
+      AppStrings.t('حذف نهائي', 'Delete permanently', 'Supprimer'),
+      AppStrings.t(
+        'سيُحذف الطلب نهائياً. لا يمكن التراجع!',
+        'The order will be permanently deleted. Cannot be undone!',
+        'La commande sera supprimée définitivement. Action irréversible !',
+      ),
+      confirmText: AppStrings.t('حذف', 'Delete', 'Supprimer'),
+      confirmColor: AppColors.error,
+    );
+    if (!ok) return;
+    final res = _itemType(item) == 'repair'
+        ? await AdminService.deleteRepairRequest(id)
+        : await AdminService.deleteOrder(id);
+    if (!mounted) return;
+    _snack(res['message']?.toString() ?? '');
+    if (res['success'] == true) _load(reset: true);
   }
 
   // ============================================================
-  // Refresh
+  // Bulk
   // ============================================================
-  Future<void> _refresh(String tabKey) async {
-    await _initialLoadTab(tabKey);
-  }
-
-  // ============================================================
-  // Selection
-  // ============================================================
-  String _itemKey(String tabKey, Map<String, dynamic> item) {
-    final isRepair = item['_kind'] == 'repair' ||
-        item['issue_description'] != null ||
-        item['device_type'] != null;
-    return isRepair ? 'repair_${item['id']}' : 'order_${item['id']}';
-  }
-
-  void _enterSelectionMode(String id) {
-    setState(() {
-      _selectionMode = true;
-      _selectedIds.clear();
-      _selectedIds.add(id);
-    });
-  }
-
-  void _toggleSelection(String id) {
-    setState(() {
-      if (_selectedIds.contains(id)) {
-        _selectedIds.remove(id);
-        if (_selectedIds.isEmpty) _selectionMode = false;
-      } else {
-        _selectedIds.add(id);
-      }
-    });
-  }
-
-  void _cancelSelection() {
-    setState(() {
-      _selectionMode = false;
-      _selectedIds.clear();
-    });
-  }
-
-  void _selectAll() {
-    final tab = _tabs[_tabCtrl.index];
-    final list = _items[tab.key] ?? [];
-
-    setState(() {
-      _selectedIds.clear();
-      for (final o in list) {
-        _selectedIds.add(_itemKey(tab.key, o));
-      }
-    });
-  }
-
-  bool _isSelected(String tabKey, Map<String, dynamic> item) {
-    return _selectedIds.contains(_itemKey(tabKey, item));
-  }
-
-  // ============================================================
-  // Bulk Delete
-  // ============================================================
-  Future<void> _deleteSelected() async {
-    if (_selectedIds.isEmpty) return;
-
-    final count = _selectedIds.length;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xl),
+  Future<void> _archiveSelected() async {
+    if (_selected.isEmpty) return;
+    final ids = _items
+        .where(
+          (e) =>
+              _selected.contains(_key(e)) &&
+              e['_kind'] != 'repair' &&
+              _itemType(e) != 'payment',
+        )
+        .map((e) => e['id'])
+        .whereType<int>()
+        .toList();
+    if (ids.isEmpty) {
+      _snack(
+        AppStrings.t(
+          'لا يمكن أرشفة طلبات الصيانة بشكل جماعي',
+          'Cannot bulk-archive repair requests',
+          'Impossible d\'archiver en masse les réparations',
         ),
-        title: const Text('حذف العناصر'),
-        content: Text('هل أنت متأكد من حذف $count عنصر؟\n\nلا يمكن التراجع.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('إلغاء'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.error),
-            child: const Text('حذف',
-                style: TextStyle(fontWeight: FontWeight.w700)),
-          ),
-        ],
+      );
+      return;
+    }
+    final ok = await _confirm(
+      AppStrings.t(
+        'أرشفة ${ids.length} طلب',
+        'Archive ${ids.length} orders',
+        'Archiver ${ids.length} commandes',
+      ),
+      AppStrings.t(
+        'سيتم نقلهم إلى الأرشيف.',
+        'They will be moved to archive.',
+        'Ils seront archivés.',
+      ),
+      confirmText: AppStrings.t('أرشفة', 'Archive', 'Archiver'),
+      confirmColor: AppColors.warning,
+    );
+    if (!ok) return;
+    setState(() => _bulkBusy = true);
+    int successCount = 0;
+    for (final id in ids) {
+      final res = await AdminService.archiveOrder(id);
+      if (res['success'] == true) successCount++;
+    }
+    if (!mounted) return;
+    setState(() => _bulkBusy = false);
+    _snack(
+      AppStrings.t(
+        'تم أرشفة $successCount من ${ids.length}',
+        'Archived $successCount of ${ids.length}',
+        '$successCount sur ${ids.length} archivés',
       ),
     );
+    _load(reset: true);
+  }
 
-    if (confirmed != true) return;
-
-    final orderIds = <int>[];
-    final repairIds = <int>[];
-
-    for (final key in _selectedIds) {
-      if (key.startsWith('order_')) {
-        final id = int.tryParse(key.replaceFirst('order_', ''));
-        if (id != null) orderIds.add(id);
-      } else if (key.startsWith('repair_')) {
-        final id = int.tryParse(key.replaceFirst('repair_', ''));
-        if (id != null) repairIds.add(id);
+  Future<void> _deleteSelected() async {
+    if (_selected.isEmpty) return;
+    final orderIds = _items
+        .where(
+          (e) =>
+              _selected.contains(_key(e)) &&
+              e['_kind'] != 'repair' &&
+              _itemType(e) != 'payment',
+        )
+        .map((e) => e['id'])
+        .whereType<int>()
+        .toList();
+    final repairIds = _items
+        .where((e) => _selected.contains(_key(e)) && e['_kind'] == 'repair')
+        .map((e) => e['id'])
+        .whereType<int>()
+        .toList();
+    if (orderIds.isEmpty && repairIds.isEmpty) {
+      _snack(
+        AppStrings.t(
+          'لا يمكن حذف طلبات الدفع',
+          'Cannot delete payment requests',
+          'Impossible de supprimer les paiements',
+        ),
+      );
+      return;
+    }
+    final totalCount = orderIds.length + repairIds.length;
+    final ok = await _confirm(
+      AppStrings.t(
+        'حذف نهائي ($totalCount)',
+        'Delete permanently ($totalCount)',
+        'Supprimer définitivement ($totalCount)',
+      ),
+      AppStrings.t(
+        'سيتم حذفهم نهائياً. لا يمكن التراجع!',
+        'They will be permanently deleted. Cannot be undone!',
+        'Suppression définitive. Action irréversible !',
+      ),
+      confirmText: AppStrings.t('حذف', 'Delete', 'Supprimer'),
+      confirmColor: AppColors.error,
+    );
+    if (!ok) return;
+    setState(() => _bulkBusy = true);
+    int successCount = 0;
+    if (orderIds.isNotEmpty) {
+      final res = await AdminService.bulkDeleteOrders(orderIds);
+      if (res['success'] == true) {
+        successCount += (res['deleted'] as int?) ?? 0;
       }
     }
-
-    if (orderIds.isNotEmpty) {
-      await AdminService.bulkDeleteOrders(orderIds);
-    }
-
     for (final id in repairIds) {
-      await AdminService.deleteRepairRequest(id);
+      final res = await AdminService.deleteRepairRequest(id);
+      if (res['success'] == true) successCount++;
     }
-
     if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('✅ تم حذف $count عنصر'),
-        behavior: SnackBarBehavior.floating,
+    setState(() => _bulkBusy = false);
+    _snack(
+      AppStrings.t(
+        'تم حذف $successCount من $totalCount',
+        'Deleted $successCount of $totalCount',
+        '$successCount sur $totalCount supprimés',
       ),
     );
-
-    _cancelSelection();
-    await _refresh(_tabs[_tabCtrl.index].key);
+    _load(reset: true);
   }
 
   // ============================================================
-  // Update Status
+  // Filter Sheet
   // ============================================================
-  Future<void> _update(int id, String status, String tabKey,
-      {bool isRepair = false}) async {
-    final res = isRepair
-        ? await AdminService.updateRepairStatus(id, status)
-        : await AdminService.updateOrderStatus(id, status);
-
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(res['message']?.toString() ?? 'تم')),
-    );
-    await _refresh(tabKey);
-  }
-
-  void _picker(int id, String current, String tabKey,
-      {bool isRepair = false}) {
-    final list = isRepair
-        ? const [
-            {'key': 'pending', 'label': '⏳ قيد الانتظار'},
-            {'key': 'in_progress', 'label': '🔧 قيد المعالجة'},
-            {'key': 'completed', 'label': '✅ مكتمل'},
-            {'key': 'cancelled', 'label': '❌ ملغي'},
-          ]
-        : const [
-            {'key': 'pending', 'label': '⏳ قيد الانتظار'},
-            {'key': 'confirmed', 'label': '✅ مؤكد'},
-            {'key': 'processing', 'label': '🔧 قيد المعالجة'},
-            {'key': 'delivered', 'label': '📦 تم التسليم'},
-            {'key': 'cancelled', 'label': '❌ ملغي'},
-          ];
-
+  void _showFilterSheet() {
+    final cs = Theme.of(context).colorScheme;
     showModalBottomSheet(
       context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 12),
-            Text(
-              isRepair ? 'تحديث حالة التصليح' : 'تحديث حالة الطلب',
-              style: AppTextStyles.h3,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => StatefulBuilder(
+        builder: (context, setSheet) => Container(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          decoration: BoxDecoration(
+            color: cs.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: cs.outlineVariant,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: cs.primary.withValues(alpha: .12),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(
+                          Icons.filter_alt_rounded,
+                          color: cs.primary,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              AppStrings.t(
+                                'تصفية الطلبات',
+                                'Filter orders',
+                                'Filtrer les commandes',
+                              ),
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w900,
+                                color: cs.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              AppStrings.t(
+                                'اختر النوع والحالة',
+                                'Choose type and status',
+                                'Choisissez le type et le statut',
+                              ),
+                              style: TextStyle(
+                                color: cs.onSurfaceVariant,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 22),
+                  _filterSection(
+                    context,
+                    AppStrings.t('نوع الطلب', 'Order type', 'Type'),
+                    Icons.category_rounded,
+                    _type,
+                    {
+                      'all': AppStrings.t('الكل', 'All', 'Tous'),
+                      'product': AppStrings.t('متجر', 'Store', 'Boutique'),
+                      'flexy': AppStrings.t('فليكسي', 'Flexy', 'Flexy'),
+                      'delivery': AppStrings.t(
+                        'توصيل',
+                        'Delivery',
+                        'Livraison',
+                      ),
+                      'installment': AppStrings.t(
+                        'تقسيط',
+                        'Installment',
+                        'Échelonné',
+                      ),
+                      'repair': AppStrings.t('صيانة', 'Repair', 'Réparation'),
+                      'payment': AppStrings.t('دفع', 'Payment', 'Paiement'),
+                    },
+                    (v) => setSheet(() => _type = v),
+                  ),
+                  const SizedBox(height: 16),
+                  if (_scope != 'cancelled' && _type != 'payment')
+                    _filterSection(
+                      context,
+                      AppStrings.t('حالة الطلب', 'Order status', 'Statut'),
+                      Icons.timeline_rounded,
+                      _status,
+                      {
+                        'all': AppStrings.t(
+                          'كل الحالات',
+                          'All statuses',
+                          'Tous les statuts',
+                        ),
+                        'pending': AppStrings.t(
+                          'قيد الانتظار',
+                          'Pending',
+                          'En attente',
+                        ),
+                        'confirmed': AppStrings.t(
+                          'مؤكد',
+                          'Confirmed',
+                          'Confirmée',
+                        ),
+                        'processing': AppStrings.t(
+                          'قيد المعالجة',
+                          'Processing',
+                          'En traitement',
+                        ),
+                        'delivered': AppStrings.t(
+                          'تم التسليم',
+                          'Delivered',
+                          'Livrée',
+                        ),
+                      },
+                      (v) => setSheet(() => _status = v),
+                    ),
+                  const SizedBox(height: 24),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            setSheet(() {
+                              _type = 'all';
+                              _status = 'all';
+                            });
+                          },
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: Text(
+                            AppStrings.t(
+                              'إعادة تعيين',
+                              'Reset',
+                              'Réinitialiser',
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(50),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.pop(context);
+                            _changeFilters(
+                              scope: _scope,
+                              type: _type,
+                              status: _status,
+                            );
+                          },
+                          icon: const Icon(Icons.done_rounded, size: 18),
+                          label: Text(
+                            AppStrings.t('تطبيق', 'Apply', 'Appliquer'),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(50),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
-            ...list.map((s) => ListTile(
-                  title: Text(s['label']!),
-                  trailing: current == s['key']
-                      ? const Icon(Icons.check, color: AppColors.success)
-                      : null,
-                  onTap: () {
-                    Navigator.pop(context);
-                    _update(id, s['key']!, tabKey, isRepair: isRepair);
-                  },
-                )),
-          ],
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _filterSection(
+    BuildContext context,
+    String title,
+    IconData icon,
+    String value,
+    Map<String, String> options,
+    ValueChanged<String> onChanged,
+  ) {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SafeRow(
+          children: [
+            Icon(icon, size: 15, color: cs.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Container(
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: cs.outlineVariant),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: value,
+              isExpanded: true,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              dropdownColor: cs.surface,
+              items: options.entries
+                  .map(
+                    (e) => DropdownMenuItem(
+                      value: e.key,
+                      child: Text(
+                        e.value,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) onChanged(v);
+              },
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -366,814 +883,697 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen>
   // ============================================================
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: _selectionMode ? _buildSelectionAppBar() : _buildNormalAppBar(),
-      body: SafeArea(
-        child: _initialLoad
-            ? const AppLoader()
-            : TabBarView(
-                controller: _tabCtrl,
-                children: _tabs.map((t) => _buildTabView(t)).toList(),
+    final hasSelection = _selected.isNotEmpty;
+    final canBulk = hasSelection && !_bulkBusy && _type != 'payment';
+    final cs = Theme.of(context).colorScheme;
+
+    return Directionality(
+      textDirection: AppLocaleController.instance.direction,
+      child: Scaffold(
+        backgroundColor: cs.surface,
+        appBar: AppBar(
+          leading: const BackButton(),
+          title: Text(_scopeTitle(_scope)),
+          backgroundColor: cs.surface,
+          foregroundColor: cs.onSurface,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          iconTheme: IconThemeData(color: cs.onSurface),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(1),
+            child: Container(
+              height: 1,
+              color: cs.outlineVariant.withValues(alpha: .4),
+            ),
+          ),
+          actions: [
+            if (_bulkBusy)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                child: Center(
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              )
+            else ...[
+              if (canBulk && _scope == 'current')
+                IconButton(
+                  tooltip: AppStrings.t(
+                    'أرشفة المحدد',
+                    'Archive selected',
+                    'Archiver la sélection',
+                  ),
+                  onPressed: _archiveSelected,
+                  icon: const Icon(Icons.archive_rounded),
+                ),
+              if (canBulk)
+                IconButton(
+                  tooltip: AppStrings.t(
+                    'حذف المحدد',
+                    'Delete selected',
+                    'Supprimer la sélection',
+                  ),
+                  onPressed: _deleteSelected,
+                  icon: Icon(Icons.delete_forever_rounded, color: cs.error),
+                ),
+            ],
+            IconButton(
+              onPressed: _showFilterSheet,
+              icon: const Icon(Icons.tune_rounded),
+            ),
+          ],
+        ),
+        body: Column(
+          children: [
+            _header(hasSelection),
+            Expanded(child: _buildList()),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _scopeTitle(String scope) {
+    switch (scope) {
+      case 'archived':
+        return AppStrings.t('الأرشيف', 'Archive', 'Archive');
+      case 'user_deleted':
+        return AppStrings.t('المحذوفة', 'Deleted by user', 'Supprimées');
+      case 'cancelled':
+        return AppStrings.t('الملغاة', 'Cancelled', 'Annulées');
+      default:
+        return AppStrings.t(
+          'الطلبات الحالية',
+          'Current orders',
+          'Commandes actuelles',
+        );
+    }
+  }
+
+  // ============================================================
+  // Header
+  // ============================================================
+  Widget _header(bool hasSelection) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+      color: cs.surface,
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _search,
+                  onSubmitted: (_) => _searchNow(),
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    hintText: AppStrings.t(
+                      'ابحث باسم العميل أو رقم الطلب',
+                      'Search by customer or order code',
+                      'Rechercher par client ou n° de commande',
+                    ),
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: _search.text.isEmpty
+                        ? null
+                        : IconButton(
+                            onPressed: () {
+                              _search.clear();
+                              _searchNow();
+                            },
+                            icon: const Icon(Icons.clear_rounded),
+                          ),
+                    filled: true,
+                    fillColor: cs.surfaceContainerHighest,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
               ),
-      ),
-    );
-  }
-
-  PreferredSizeWidget _buildNormalAppBar() {
-    return AppBar(
-      title: const Text('🛒 إدارة الطلبات'),
-      backgroundColor: AppColors.orders,
-      foregroundColor: Colors.white,
-      bottom: PreferredSize(
-        preferredSize: const Size.fromHeight(48),
-        child: Container(
-          color: AppColors.orders,
-          child: TabBar(
-            controller: _tabCtrl,
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            labelColor: Colors.white,
-            unselectedLabelColor: Colors.white70,
-            indicatorColor: Colors.white,
-            indicatorWeight: 3,
-            labelStyle: const TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 13,
-            ),
-            unselectedLabelStyle: const TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
-            ),
-            tabs: _tabs.map((t) => _buildTab(t)).toList(),
+              const SizedBox(width: 8),
+              IconButton.filled(
+                onPressed: _showFilterSheet,
+                icon: const Icon(Icons.filter_alt_rounded),
+              ),
+            ],
           ),
-        ),
-      ),
-    );
-  }
-
-  PreferredSizeWidget _buildSelectionAppBar() {
-    final count = _selectedIds.length;
-    final tab = _tabs[_tabCtrl.index];
-    final list = _items[tab.key] ?? [];
-    final allSelected =
-        list.isNotEmpty && _selectedIds.length == list.length;
-
-    return AppBar(
-      backgroundColor: AppColors.primaryDark,
-      foregroundColor: Colors.white,
-      leading: IconButton(
-        icon: const Icon(Icons.close_rounded),
-        onPressed: _cancelSelection,
-      ),
-      title: Text('$count محدد'),
-      actions: [
-        IconButton(
-          icon: Icon(
-            allSelected ? Icons.deselect_rounded : Icons.select_all_rounded,
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _scopeChip(
+                  AppStrings.t('الحالية', 'Current', 'Actuelles'),
+                  'current',
+                  cs.primary,
+                ),
+                const SizedBox(width: 6),
+                _scopeChip(
+                  AppStrings.t('الأرشيف', 'Archive', 'Archive'),
+                  'archived',
+                  cs.tertiary,
+                ),
+                const SizedBox(width: 6),
+                _scopeChip(
+                  AppStrings.t('المحذوفة', 'Deleted', 'Supprimées'),
+                  'user_deleted',
+                  cs.error,
+                ),
+                const SizedBox(width: 6),
+                _scopeChip(
+                  AppStrings.t('الملغاة', 'Cancelled', 'Annulées'),
+                  'cancelled',
+                  cs.outline,
+                ),
+                const SizedBox(width: 10),
+                if (hasSelection)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cs.primary.withValues(alpha: .15),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: SafeRow(
+                      children: [
+                        Icon(
+                          Icons.check_circle_rounded,
+                          size: 13,
+                          color: cs.primary,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          AppStrings.t(
+                            '${_selected.length} محددة',
+                            '${_selected.length} selected',
+                            '${_selected.length} sélectionnés',
+                          ),
+                          style: TextStyle(
+                            color: cs.primary,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        InkWell(
+                          onTap: () => setState(() => _selected.clear()),
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 15,
+                            color: cs.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      AppStrings.t(
+                        '$_total نتيجة',
+                        '$_total results',
+                        '$_total résultats',
+                      ),
+                      style: TextStyle(
+                        color: cs.onSurfaceVariant,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
-          tooltip: allSelected ? 'إلغاء التحديد' : 'تحديد الكل',
-          onPressed: allSelected ? _cancelSelection : _selectAll,
-        ),
-        IconButton(
-          icon: const Icon(Icons.delete_rounded),
-          tooltip: 'حذف',
-          onPressed: _deleteSelected,
-        ),
-      ],
+        ],
+      ),
     );
   }
 
-  Widget _buildTab(_OrderTab tab) {
-    // ✅ العدّاد من الـ total وليس من العناصر المحمّلة
-    final count = _total[tab.key] ?? 0;
+  Widget _scopeChip(String label, String value, Color color) {
+    final cs = Theme.of(context).colorScheme;
+    final isSelected = _scope == value;
+    return ChoiceChip(
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w800,
+          color: isSelected ? color : cs.onSurfaceVariant,
+        ),
+      ),
+      selected: isSelected,
+      onSelected: (_) => _changeFilters(scope: value),
+      selectedColor: color.withValues(alpha: .14),
+      backgroundColor: cs.surfaceContainerHighest,
+      showCheckmark: false,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      side: BorderSide(
+        color: isSelected ? color.withValues(alpha: .4) : cs.outlineVariant,
+      ),
+    );
+  }
 
-    return Tab(
-      height: 48,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Row(
+  // ============================================================
+  // List
+  // ============================================================
+  Widget _buildList() {
+    final cs = Theme.of(context).colorScheme;
+
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null) {
+      return Center(
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(tab.icon, style: const TextStyle(fontSize: 14)),
-            const SizedBox(width: 6),
-            Text(tab.label),
-            if (count > 0) ...[
-              const SizedBox(width: 6),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                constraints: const BoxConstraints(minWidth: 18),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.25),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  count > 999 ? '${(count / 1000).toStringAsFixed(1)}k' : '$count',
-                  style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ],
+            Text(_error!),
+            const SizedBox(height: 10),
+            ElevatedButton(
+              onPressed: () => _load(reset: true),
+              child: Text(AppStrings.t('إعادة المحاولة', 'Retry', 'Réessayer')),
+            ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildTabView(_OrderTab tab) {
-    final isLoading = _loading[tab.key] ?? false;
-    final items = _items[tab.key] ?? [];
-    final error = _errors[tab.key];
-    final hasMore = _hasMore[tab.key] ?? false;
-    final loadingMore = _loadingMore[tab.key] ?? false;
-
-    if (isLoading && items.isEmpty) {
-      return const AppLoader();
-    }
-
-    if (error != null && items.isEmpty) {
-      return AppError(
-        message: error,
-        onRetry: () => _initialLoadTab(tab.key),
       );
     }
-
+    if (_items.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: () => _load(reset: true),
+        child: ListView(
+          children: [
+            const SizedBox(height: 100),
+            Icon(
+              _emptyIcon(_scope),
+              size: 58,
+              color: cs.onSurfaceVariant.withValues(alpha: .4),
+            ),
+            const SizedBox(height: 14),
+            Center(
+              child: Text(
+                _emptyMessage(_scope),
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: cs.onSurfaceVariant,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return RefreshIndicator(
-      color: AppColors.orders,
-      onRefresh: () => _refresh(tab.key),
-      child: items.isEmpty
-          ? _buildEmpty(tab)
-          : _buildList(tab.key, items, hasMore, loadingMore),
-    );
-  }
-
-  Widget _buildEmpty(_OrderTab tab) {
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      children: [
-        const SizedBox(height: 120),
-        AppEmpty(
-          message: tab.key == 'all'
-              ? '📭 لا توجد طلبات'
-              : '${tab.icon} لا توجد طلبات ${tab.label}',
-          icon: Icons.receipt_long_outlined,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildList(
-    String tabKey,
-    List<Map<String, dynamic>> items,
-    bool hasMore,
-    bool loadingMore,
-  ) {
-    return ListView.builder(
-      controller: _getScrollCtrl(tabKey),
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(12),
-      // ✅ عدد العناصر = items + loader (إن وُجد)
-      itemCount: items.length + (hasMore ? 1 : 0),
-      itemBuilder: (_, i) {
-        if (i >= items.length) {
-          return _buildLoaderTile(loadingMore);
-        }
-
-        final item = items[i];
-        final isRepair = item['_kind'] == 'repair' ||
-            item['issue_description'] != null ||
-            item['device_type'] != null;
-
-        return isRepair
-            ? _buildRepairCard(item, tabKey)
-            : _buildOrderCard(item, tabKey);
-      },
-    );
-  }
-
-  Widget _buildLoaderTile(bool loadingMore) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 20),
-      child: Center(
-        child: loadingMore
-            ? const SizedBox(
-                width: 28,
-                height: 28,
-                child: CircularProgressIndicator(strokeWidth: 2.5),
-              )
-            : Text(
-                '↓ اسحب للمزيد',
-                style: AppTextStyles.caption,
-              ),
-      ),
-    );
-  }
-
-  // ============================================================
-  // Order Card
-  // ============================================================
-  Widget _buildOrderCard(Map<String, dynamic> o, String tabKey) {
-    final id = o['id'] ?? 0;
-    final status = o['status'] ?? 'pending';
-    final orderType = o['order_type'] ?? 'product';
-    final totalPrice = o['total_price'] ?? 0;
-    final location = o['location']?.toString() ?? '';
-    final createdAt = o['created_at']?.toString() ?? '';
-    final updatedAt = o['updated_at']?.toString();
-
-    final lastUpdate = (updatedAt != null && updatedAt.isNotEmpty)
-        ? updatedAt
-        : createdAt;
-    final durationInfo = _durationInfo(lastUpdate, status);
-
-    final isSelected = _isSelected(tabKey, o);
-    final isSelectionMode = _selectionMode;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: isSelected
-            ? Border.all(color: AppColors.primary, width: 2)
-            : (durationInfo.showWarning
-                ? Border.all(
-                    color: durationInfo.warningColor.withValues(alpha: 0.4),
-                    width: 1.5,
-                  )
-                : null),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        onTap: () {
-          if (isSelectionMode) {
-            _toggleSelection(_itemKey(tabKey, o));
-          } else {
-            _showOrderDetails(o, tabKey);
+      onRefresh: () => _load(reset: true),
+      child: ListView.builder(
+        controller: _scroll,
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 110),
+        itemCount: _items.length + (_loadingMore ? 1 : 0),
+        itemBuilder: (context, i) {
+          if (i >= _items.length) {
+            return const Padding(
+              padding: EdgeInsets.all(18),
+              child: Center(child: CircularProgressIndicator()),
+            );
           }
+          return _card(_items[i]);
         },
-        onLongPress: () {
-          if (!isSelectionMode) {
-            _enterSelectionMode(_itemKey(tabKey, o));
-          }
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              if (isSelectionMode) ...[
-                Checkbox(
-                  value: isSelected,
-                  onChanged: (_) => _toggleSelection(_itemKey(tabKey, o)),
-                  activeColor: AppColors.primary,
-                ),
-                const SizedBox(width: 4),
-              ],
-              Expanded(
-                child: _cardContent(
-                  o: o,
-                  tabKey: tabKey,
-                  orderType: orderType,
-                  status: status,
-                  totalPrice: totalPrice,
-                  location: location,
-                  createdAt: createdAt,
-                  durationInfo: durationInfo,
-                  isSelectionMode: isSelectionMode,
-                  isRepair: false,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
 
-  // ============================================================
-  // Repair Card
-  // ============================================================
-  Widget _buildRepairCard(Map<String, dynamic> r, String tabKey) {
-    final id = r['id'] ?? 0;
-    final status = r['status'] ?? 'pending';
-    final priority = r['priority'] ?? 'normal';
-    final deviceType = r['device_type']?.toString() ?? '';
-    final deviceModel = r['device_model']?.toString() ?? '';
-    final issue = r['issue_description']?.toString() ?? '';
-    final createdAt = r['created_at']?.toString() ?? '';
-    final updatedAt = r['updated_at']?.toString();
+  IconData _emptyIcon(String scope) {
+    switch (scope) {
+      case 'archived':
+        return Icons.inventory_2_outlined;
+      case 'user_deleted':
+        return Icons.delete_outline_rounded;
+      case 'cancelled':
+        return Icons.cancel_outlined;
+      default:
+        return Icons.inbox_outlined;
+    }
+  }
 
-    final lastUpdate = (updatedAt != null && updatedAt.isNotEmpty)
-        ? updatedAt
-        : createdAt;
-    final durationInfo = _durationInfo(lastUpdate, status);
-
-    final isSelected = _isSelected(tabKey, r);
-    final isSelectionMode = _selectionMode;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: isSelected
-            ? Border.all(color: AppColors.primary, width: 2)
-            : (durationInfo.showWarning
-                ? Border.all(
-                    color: durationInfo.warningColor.withValues(alpha: 0.4),
-                    width: 1.5,
-                  )
-                : null),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        onTap: () {
-          if (isSelectionMode) {
-            _toggleSelection(_itemKey(tabKey, r));
-          } else {
-            _showRepairDetails(r, tabKey);
-          }
-        },
-        onLongPress: () {
-          if (!isSelectionMode) {
-            _enterSelectionMode(_itemKey(tabKey, r));
-          }
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              if (isSelectionMode) ...[
-                Checkbox(
-                  value: isSelected,
-                  onChanged: (_) => _toggleSelection(_itemKey(tabKey, r)),
-                  activeColor: AppColors.primary,
-                ),
-                const SizedBox(width: 4),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _userHeader(r, tabKey),
-                    const SizedBox(height: 8),
-                    const Divider(height: 1),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 5,
-                      runSpacing: 5,
-                      children: [
-                        _statusBadge(status, isRepair: true),
-                        _typeBadge('repair'),
-                        _priorityBadge(priority),
-                        _durationBadge(durationInfo),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Text(_deviceIcon(deviceType),
-                            style: const TextStyle(fontSize: 16)),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            '$deviceType${deviceModel.isNotEmpty ? ' — $deviceModel' : ''}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style:
-                                AppTextStyles.title.copyWith(fontSize: 12),
-                          ),
-                        ),
-                        Text(
-                          '#$id',
-                          style: AppTextStyles.h3.copyWith(
-                            color: AppColors.primary,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (issue.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        '📝 $issue',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style:
-                            AppTextStyles.caption.copyWith(fontSize: 11),
-                      ),
-                    ],
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        const Icon(Icons.access_time_rounded,
-                            size: 12, color: AppColors.textHint),
-                        const SizedBox(width: 3),
-                        Text(
-                          _timeAgo(createdAt),
-                          style: AppTextStyles.caption
-                              .copyWith(fontSize: 10),
-                        ),
-                        const Spacer(),
-                        if (!isSelectionMode)
-                          _updateButton(
-                            onTap: () => _picker(id, status, tabKey,
-                                isRepair: true),
-                            color: AppColors.repair,
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+  String _emptyMessage(String scope) {
+    switch (scope) {
+      case 'archived':
+        return AppStrings.t('الأرشيف فارغ', 'Archive is empty', 'Archive vide');
+      case 'user_deleted':
+        return AppStrings.t(
+          'لا توجد طلبات محذوفة',
+          'No deleted orders',
+          'Aucune commande supprimée',
+        );
+      case 'cancelled':
+        return AppStrings.t(
+          'لا توجد طلبات ملغاة',
+          'No cancelled orders',
+          'Aucune commande annulée',
+        );
+      default:
+        return AppStrings.t(
+          'لا توجد طلبات حالية',
+          'No current orders',
+          'Aucune commande actuelle',
+        );
+    }
   }
 
   // ============================================================
-  // Shared Card Content
+  // Card
   // ============================================================
-  Widget _cardContent({
-    required Map<String, dynamic> o,
-    required String tabKey,
-    required String orderType,
-    required String status,
-    required dynamic totalPrice,
-    required String location,
-    required String createdAt,
-    required _DurationInfo durationInfo,
-    required bool isSelectionMode,
-    required bool isRepair,
-  }) {
-    final id = o['id'] ?? 0;
+  Widget _card(Map<String, dynamic> o) {
+    final cs = Theme.of(context).colorScheme;
+    final type = _itemType(o);
+    final status = o['status']?.toString() ?? 'pending';
+    final color = _typeColor(type, context);
+    final attachments = _attachmentsCount(o);
+    final selected = _selected.contains(_key(o));
+    final isUserDeleted = _isUserDeleted(o);
+    final isArchived = _isArchived(o);
+    final isCancelled = _isCancelled(o);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _userHeader(o, tabKey),
-        const SizedBox(height: 8),
-        const Divider(height: 1),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 5,
-          runSpacing: 5,
-          children: [
-            _statusBadge(status, isRepair: isRepair),
-            _typeBadge(orderType),
-            _durationBadge(durationInfo),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            const Icon(Icons.access_time_rounded,
-                size: 12, color: AppColors.textHint),
-            const SizedBox(width: 3),
-            Text(
-              _timeAgo(createdAt),
-              style: AppTextStyles.caption.copyWith(fontSize: 10),
-            ),
-            if (location.isNotEmpty) ...[
-              const SizedBox(width: 10),
-              const Icon(Icons.location_on_outlined,
-                  size: 12, color: AppColors.textHint),
-              const SizedBox(width: 3),
-              Expanded(
-                child: Text(
-                  location,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.caption.copyWith(fontSize: 10),
-                ),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Text(
-              '💰 ${totalPrice is num ? totalPrice.toStringAsFixed(0) : totalPrice} DA',
-              style: AppTextStyles.price.copyWith(fontSize: 14),
-            ),
-            const Spacer(),
-            Text(
-              '#$id',
-              style: AppTextStyles.h3.copyWith(
-                color: AppColors.primary,
-                fontSize: 13,
-              ),
-            ),
-            const SizedBox(width: 8),
-            if (!isSelectionMode)
-              _updateButton(
-                onTap: () => _picker(int.parse(id.toString()), status, tabKey),
-                color: AppColors.orders,
-              ),
-          ],
-        ),
-      ],
-    );
-  }
+    final canSelect = type != 'payment';
 
-  Widget _updateButton({
-    required VoidCallback onTap,
-    required Color color,
-  }) {
-    return ElevatedButton.icon(
-      onPressed: onTap,
-      icon: const Icon(Icons.edit_note, size: 14),
-      label: const Text('تحديث', style: TextStyle(fontSize: 11)),
-      style: ElevatedButton.styleFrom(
-        backgroundColor: color,
-        foregroundColor: Colors.white,
-        padding:
-            const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        minimumSize: Size.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-        ),
-      ),
-    );
-  }
-
-  // ============================================================
-  // User Header (clickable)
-  // ============================================================
-  Widget _userHeader(Map<String, dynamic> o, String tabKey) {
-    final userId = o['user_id'] ?? 0;
-    final userName = o['user_name_full'] ?? o['user_name'] ?? '—';
+    final customer = (o['user_name_full'] ?? o['user_name'] ?? '').toString();
     final userAvatar = o['user_avatar']?.toString() ?? '';
-    final userVerified = o['user_verified'] == 1 || o['user_verified'] == true;
-    final userPhone = o['user_phone']?.toString() ?? '';
+    final userId = o['user_id'] is int ? o['user_id'] as int : 0;
 
-    return Row(
-      children: [
-        // ✅ الأفاتار (clickable)
-        GestureDetector(
-          onTap: () {
-            if (_selectionMode) {
-              _toggleSelection(_itemKey(tabKey, o));
-              return;
-            }
-            if (userId > 0) {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => UserProfileViewScreen(userId: userId),
-                ),
-              );
-            }
-          },
-          child: Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: AppColors.primary.withValues(alpha: 0.3),
-                width: 2,
-              ),
-            ),
-            child: ClipOval(
-              child: userAvatar.isEmpty
-                  ? _avatarFallback(userName)
-                  : CachedNetworkImage(
-                      imageUrl: userAvatar,
-                      fit: BoxFit.cover,
-                      placeholder: (_, __) => _avatarFallback(userName),
-                      errorWidget: (_, __, ___) => _avatarFallback(userName),
-                    ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      userName.toString(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.title.copyWith(fontSize: 14),
-                    ),
-                  ),
-                  if (userVerified) ...[
-                    const SizedBox(width: 4),
-                    const Icon(
-                      Icons.verified_rounded,
-                      color: AppColors.info,
-                      size: 13,
-                    ),
-                  ],
-                ],
-              ),
-              if (userPhone.isNotEmpty)
-                Text(
-                  '📞 $userPhone',
-                  style: AppTextStyles.caption.copyWith(fontSize: 10),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
+    final title = type == 'repair'
+        ? '${o['device_type'] ?? ''}'
+              '${(o['device_model'] ?? '').toString().isNotEmpty ? ' • ${o['device_model']}' : ''}'
+        : _summaryTitle(o);
 
-  Widget _avatarFallback(String name) {
+    final amount = _num(o['total_price']);
+
     return Container(
-      color: AppColors.primary,
-      alignment: Alignment.center,
-      child: Text(
-        name.isNotEmpty ? name[0].toUpperCase() : '?',
-        style: const TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.bold,
-          fontSize: 15,
-        ),
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: selected
+            ? Border.all(color: cs.primary, width: 2)
+            : isUserDeleted
+            ? Border.all(color: cs.error.withValues(alpha: .4), width: 1.2)
+            : isCancelled
+            ? Border.all(color: cs.outline.withValues(alpha: .6), width: 1.2)
+            : isArchived
+            ? Border.all(color: cs.tertiary.withValues(alpha: .4), width: 1.2)
+            : Border.all(color: cs.outlineVariant.withValues(alpha: .5)),
       ),
-    );
-  }
-
-  // ============================================================
-  // Details Sheets
-  // ============================================================
-  void _showOrderDetails(Map<String, dynamic> o, String tabKey) {
-    final id = o['id'] ?? 0;
-    final status = o['status'] ?? 'pending';
-    final orderType = o['order_type'] ?? 'product';
-    final totalPrice = o['total_price'] ?? 0;
-    final location = o['location']?.toString() ?? '';
-    final createdAt = o['created_at']?.toString() ?? '';
-    final userName = o['user_name_full'] ?? o['user_name'] ?? '—';
-    final userPhone = o['user_phone']?.toString() ?? '';
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _detailSheet(
-        title: 'تفاصيل الطلب #$id',
-        status: status,
-        isRepair: false,
-        rows: [
-          ['النوع', '${_typeIcon(orderType)} ${_typeLabel(orderType)}'],
-          ['المستخدم', userName.toString()],
-          if (userPhone.isNotEmpty) ['الهاتف', userPhone],
-          [
-            'السعر',
-            '${totalPrice is num ? totalPrice.toStringAsFixed(0) : totalPrice} DA',
-          ],
-          if (location.isNotEmpty) ['الموقع', location],
-          ['التاريخ', createdAt],
-        ],
-        onUpdate: () {
-          Navigator.pop(context);
-          _picker(int.parse(id.toString()), status, tabKey);
-        },
-        onDelete: () {
-          Navigator.pop(context);
-          _deleteSingleOrder(int.parse(id.toString()), tabKey);
-        },
-      ),
-    );
-  }
-
-  void _showRepairDetails(Map<String, dynamic> r, String tabKey) {
-    final id = r['id'] ?? 0;
-    final status = r['status'] ?? 'pending';
-    final priority = r['priority'] ?? 'normal';
-    final deviceType = r['device_type']?.toString() ?? '';
-    final deviceModel = r['device_model']?.toString() ?? '';
-    final issue = r['issue_description']?.toString() ?? '';
-    final userName = r['user_name'] ?? r['user_name_full'] ?? '—';
-    final userPhone = r['user_phone']?.toString() ?? '';
-    final createdAt = r['created_at']?.toString() ?? '';
-    final notes = r['notes']?.toString() ?? '';
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _detailSheet(
-        title: 'تفاصيل التصليح #$id',
-        status: status,
-        isRepair: true,
-        rows: [
-          ['الجهاز', '$deviceType — $deviceModel'],
-          ['الأولوية', priority],
-          ['المشكلة', issue],
-          ['المستخدم', userName.toString()],
-          if (userPhone.isNotEmpty) ['الهاتف', userPhone],
-          if (notes.isNotEmpty) ['ملاحظات', notes],
-          ['التاريخ', createdAt],
-        ],
-        onUpdate: () {
-          Navigator.pop(context);
-          _picker(int.parse(id.toString()), status, tabKey, isRepair: true);
-        },
-        onDelete: () {
-          Navigator.pop(context);
-          _deleteSingleRepair(int.parse(id.toString()), tabKey);
-        },
-      ),
-    );
-  }
-
-  Widget _detailSheet({
-    required String title,
-    required String status,
-    required bool isRepair,
-    required List<List<String>> rows,
-    required VoidCallback onUpdate,
-    required VoidCallback onDelete,
-  }) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      child: SafeArea(
-        child: SingleChildScrollView(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onLongPress: !canSelect
+            ? null
+            : () {
+                setState(() {
+                  if (selected) {
+                    _selected.remove(_key(o));
+                  } else {
+                    _selected.add(_key(o));
+                  }
+                });
+              },
+        onTap: () => _open(o),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(
-                child: Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.border,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
+              // ═══ Row 1: Avatar + Customer + Status ═══
               Row(
                 children: [
-                  Text(title, style: AppTextStyles.h3),
-                  const Spacer(),
-                  _statusBadge(status, isRepair: isRepair),
-                ],
-              ),
-              const SizedBox(height: 16),
-              ...rows.map((r) => _detailRow(r[0], r[1])),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: onUpdate,
-                      icon: const Icon(Icons.edit_note, size: 18),
-                      label: const Text('تحديث'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor:
-                            isRepair ? AppColors.repair : AppColors.orders,
-                        side: BorderSide(
-                            color:
-                                isRepair ? AppColors.repair : AppColors.orders),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
+                  GestureDetector(
+                    onTap: userId > 0 ? () => _openCustomerProfile(o) : null,
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: .12),
+                        shape: BoxShape.circle,
+                        image: userAvatar.isNotEmpty
+                            ? DecorationImage(
+                                image: NetworkImage(userAvatar),
+                                fit: BoxFit.cover,
+                                onError: (_, __) {},
+                              )
+                            : null,
                       ),
+                      child: userAvatar.isEmpty
+                          ? Icon(_typeIcon(type), color: color, size: 20)
+                          : null,
                     ),
                   ),
                   const SizedBox(width: 10),
+
                   Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: onDelete,
-                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                      label: const Text('حذف'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.error,
-                        side: const BorderSide(color: AppColors.error),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: GestureDetector(
+                      onTap: userId > 0 ? () => _openCustomerProfile(o) : null,
+                      behavior: HitTestBehavior.opaque,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SafeRow(
+                            children: [
+                              Icon(_typeIcon(type), size: 12, color: color),
+                              const SizedBox(width: 4),
+                              Text(
+                                _typeLabel(type),
+                                style: TextStyle(
+                                  color: color,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                              if (selected) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.all(2),
+                                  decoration: BoxDecoration(
+                                    color: cs.primary,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    Icons.check_rounded,
+                                    size: 10,
+                                    color: cs.onPrimary,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  customer.isEmpty ? '—' : customer,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14,
+                                    color: cs.onSurface,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              if (userId > 0)
+                                Icon(
+                                  Icons.arrow_forward_ios_rounded,
+                                  size: 10,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _statusColor(
+                        status,
+                        context,
+                      ).withValues(alpha: .12),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      _statusLabel(status),
+                      style: TextStyle(
+                        color: _statusColor(status, context),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ),
                 ],
               ),
+
+              if (isUserDeleted || isArchived || isCancelled) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (isUserDeleted)
+                      _badge(
+                        AppStrings.t(
+                          'حُذف بواسطة المستخدم',
+                          'Deleted by user',
+                          'Supprimée par l\'utilisateur',
+                        ),
+                        cs.error,
+                        Icons.person_off_rounded,
+                      ),
+                    if (isCancelled && !isUserDeleted)
+                      _badge(
+                        AppStrings.t('ملغي', 'Cancelled', 'Annulée'),
+                        cs.outline,
+                        Icons.cancel_rounded,
+                      ),
+                    if (isArchived)
+                      _badge(
+                        AppStrings.t('مؤرشف', 'Archived', 'Archivée'),
+                        cs.tertiary,
+                        Icons.inventory_2_rounded,
+                      ),
+                  ],
+                ),
+              ],
+
+              const SizedBox(height: 12),
+              Text(
+                title.isEmpty ? '—' : title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
+                  color: cs.onSurface,
+                ),
+              ),
+
               const SizedBox(height: 8),
+              SafeRow(
+                children: [
+                  if (amount > 0)
+                    Text(
+                      '${amount.toStringAsFixed(0)} DA',
+                      style: TextStyle(
+                        color: color,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  const Spacer(),
+                  Text(
+                    _ageLabel(o['created_at']),
+                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11),
+                  ),
+                  if (attachments > 0) ...[
+                    const SizedBox(width: 10),
+                    Icon(
+                      Icons.attach_file_rounded,
+                      size: 15,
+                      color: cs.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 2),
+                    Text(
+                      '$attachments',
+                      style: TextStyle(
+                        color: cs.onSurfaceVariant,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 8),
+                  Icon(
+                    Icons.chevron_left_rounded,
+                    color: cs.onSurfaceVariant,
+                    size: 20,
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 10),
+              if (isArchived && !isUserDeleted)
+                _quickAction(
+                  label: AppStrings.t(
+                    'إلغاء الأرشفة',
+                    'Unarchive',
+                    'Désarchiver',
+                  ),
+                  icon: Icons.unarchive_rounded,
+                  color: cs.primary,
+                  onTap: () => _unarchiveOne(o),
+                )
+              else if (isUserDeleted)
+                _quickAction(
+                  label: AppStrings.t('استعادة', 'Restore', 'Restaurer'),
+                  icon: Icons.restore_rounded,
+                  color: cs.primary,
+                  onTap: () => _restoreUserDeleted(o),
+                )
+              else if (_scope == 'current' && type != 'payment')
+                Row(
+                  children: [
+                    Expanded(
+                      child: _quickAction(
+                        label: AppStrings.t('أرشفة', 'Archive', 'Archiver'),
+                        icon: Icons.archive_rounded,
+                        color: cs.tertiary,
+                        onTap: () => _archiveOne(o),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _quickAction(
+                        label: AppStrings.t('حذف', 'Delete', 'Supprimer'),
+                        icon: Icons.delete_forever_rounded,
+                        color: cs.error,
+                        onTap: () => _deleteOne(o),
+                      ),
+                    ),
+                  ],
+                )
+              else if (_scope == 'cancelled' && type != 'payment')
+                _quickAction(
+                  label: AppStrings.t(
+                    'حذف نهائي',
+                    'Delete permanently',
+                    'Supprimer',
+                  ),
+                  icon: Icons.delete_forever_rounded,
+                  color: cs.error,
+                  onTap: () => _deleteOne(o),
+                ),
             ],
           ),
         ),
@@ -1181,71 +1581,136 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen>
     );
   }
 
-  Widget _detailRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 90,
-            child: Text(label, style: AppTextStyles.caption),
+  Widget _badge(String label, Color color, IconData icon) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .12),
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: color.withValues(alpha: .30)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 12, color: color),
+        const SizedBox(width: 4),
+        Flexible(child: Text(
+          label, maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: color,
+            fontSize: 10.5,
+            fontWeight: FontWeight.w800,
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              value,
-              style: AppTextStyles.body.copyWith(fontSize: 13),
-            ),
-          ),
-        ],
+        )),
+      ],
+    ),
+  );
+
+  Widget _quickAction({
+    required String label,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) => SizedBox(
+    width: double.infinity,
+    child: OutlinedButton.icon(
+      onPressed: onTap,
+      icon: Icon(icon, size: 16),
+      label: Text(
+        label,
+        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
       ),
-    );
-  }
+      style: OutlinedButton.styleFrom(
+        foregroundColor: color,
+        side: BorderSide(color: color.withValues(alpha: .5)),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    ),
+  );
 
   // ============================================================
-  // Single Delete
-  // ============================================================
-  Future<void> _deleteSingleOrder(int id, String tabKey) async {
-    final confirmed = await _confirmDelete('الطلب #$id');
-    if (!confirmed) return;
-
-    await AdminService.deleteOrder(id);
-    if (!mounted) return;
-
-    _snack('✅ تم الحذف');
-    await _refresh(tabKey);
+  String _summaryTitle(Map<String, dynamic> o) {
+    final type = o['order_type']?.toString();
+    if (type == 'installment') {
+      final d = o['details'];
+      if (d is Map && d['product_title'] != null) {
+        return d['product_title'].toString();
+      }
+    }
+    final raw = o['items']?.toString() ?? '';
+    try {
+      final x = jsonDecode(raw);
+      if (x is List && x.isNotEmpty && x.first is Map) {
+        return (x.first['name'] ?? '').toString();
+      }
+    } catch (_) {}
+    return '';
   }
 
-  Future<void> _deleteSingleRepair(int id, String tabKey) async {
-    final confirmed = await _confirmDelete('طلب الصيانة #$id');
-    if (!confirmed) return;
-
-    await AdminService.deleteRepairRequest(id);
-    if (!mounted) return;
-
-    _snack('✅ تم الحذف');
-    await _refresh(tabKey);
+  String _ageLabel(dynamic raw) {
+    final d = _date(raw);
+    if (d.year == 2000) return '';
+    final diff = DateTime.now().difference(d);
+    if (diff.inMinutes < 60) {
+      final m = diff.inMinutes.clamp(1, 59);
+      return AppStrings.t('منذ $m د', '$m min ago', 'il y a $m min');
+    }
+    if (diff.inHours < 24) {
+      return AppStrings.t(
+        'منذ ${diff.inHours} س',
+        '${diff.inHours}h ago',
+        'il y a ${diff.inHours}h',
+      );
+    }
+    if (diff.inDays < 30) {
+      return AppStrings.t(
+        'منذ ${diff.inDays} يوم',
+        '${diff.inDays}d ago',
+        'il y a ${diff.inDays}j',
+      );
+    }
+    return _formatDate(raw);
   }
 
-  Future<bool> _confirmDelete(String title) async {
+  String _formatDate(dynamic raw) {
+    final d = _date(raw);
+    if (d.year == 2000) return '';
+    return '${d.day}/${d.month}/${d.year} • '
+        '${d.hour.toString().padLeft(2, '0')}:'
+        '${d.minute.toString().padLeft(2, '0')}';
+  }
+
+  Future<bool> _confirm(
+    String title,
+    String message, {
+    String confirmText = '',
+    Color confirmColor = AppColors.primary,
+  }) async {
+    final cs = Theme.of(context).colorScheme;
     final res = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.xl),
         ),
-        title: const Text('تأكيد الحذف'),
-        content: Text('حذف $title نهائياً؟'),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w900)),
+        content: Text(message, style: const TextStyle(height: 1.5)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('إلغاء'),
+            child: Text(AppStrings.t('تراجع', 'Cancel', 'Annuler')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.error),
-            child: const Text('حذف'),
+            style: TextButton.styleFrom(foregroundColor: confirmColor),
+            child: Text(
+              confirmText.isEmpty
+                  ? AppStrings.t('تأكيد', 'Confirm', 'Confirmer')
+                  : confirmText,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
           ),
         ],
       ),
@@ -1254,367 +1719,9 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen>
   }
 
   void _snack(String msg) {
-    if (!mounted) return;
+    if (!mounted || msg.isEmpty) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
     );
   }
-
-  // ============================================================
-  // Badges
-  // ============================================================
-  Widget _statusBadge(String s, {bool isRepair = false}) {
-    final color = isRepair ? _statusColorRepair(s) : _statusColor(s);
-    final label = isRepair ? _statusLabelRepair(s) : _statusLabel(s);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
-          color: color,
-        ),
-      ),
-    );
-  }
-
-  Widget _typeBadge(String type) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: _typeColor(type).withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        '${_typeIcon(type)} ${_typeLabel(type)}',
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
-          color: _typeColor(type),
-        ),
-      ),
-    );
-  }
-
-  Widget _priorityBadge(String p) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: AppColors.warning.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        '${_priorityIcon(p)} ${_priorityLabel(p)}',
-        style: const TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
-          color: AppColors.warning,
-        ),
-      ),
-    );
-  }
-
-  Widget _durationBadge(_DurationInfo info) {
-    if (info.text.isEmpty) return const SizedBox.shrink();
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: info.color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-        border: info.showWarning
-            ? Border.all(color: info.color.withValues(alpha: 0.4))
-            : null,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            info.showWarning
-                ? Icons.warning_amber_rounded
-                : Icons.schedule_rounded,
-            size: 11,
-            color: info.color,
-          ),
-          const SizedBox(width: 3),
-          Text(
-            info.text,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: info.color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ============================================================
-  // Helpers
-  // ============================================================
-  _DurationInfo _durationInfo(String? timestamp, String status) {
-    if (timestamp == null || timestamp.isEmpty) {
-      return const _DurationInfo(text: '', color: AppColors.textHint);
-    }
-
-    if (status == 'delivered' ||
-        status == 'cancelled' ||
-        status == 'completed') {
-      return const _DurationInfo(text: '', color: AppColors.textHint);
-    }
-
-    try {
-      final dt = DateTime.parse(timestamp.replaceFirst(' ', 'T'));
-      final diff = DateTime.now().difference(dt);
-
-      String text;
-      Color color;
-      bool showWarning = false;
-
-      if (diff.inMinutes < 30) {
-        text = 'منذ ${diff.inMinutes} د';
-        color = AppColors.success;
-      } else if (diff.inMinutes < 60) {
-        text = 'منذ ${diff.inMinutes} د';
-        color = AppColors.info;
-      } else if (diff.inHours < 6) {
-        text = 'منذ ${diff.inHours} س';
-        color = AppColors.info;
-      } else if (diff.inHours < 24) {
-        text = 'منذ ${diff.inHours} س';
-        color = AppColors.warning;
-      } else if (diff.inDays < 3) {
-        text = 'منذ ${diff.inDays} ي';
-        color = AppColors.warning;
-        showWarning = true;
-      } else {
-        text = 'منذ ${diff.inDays} ي';
-        color = AppColors.error;
-        showWarning = true;
-      }
-
-      return _DurationInfo(
-        text: text,
-        color: color,
-        showWarning: showWarning,
-        warningColor: color,
-      );
-    } catch (_) {
-      return const _DurationInfo(text: '', color: AppColors.textHint);
-    }
-  }
-
-  String _timeAgo(String? timestamp) {
-    if (timestamp == null || timestamp.isEmpty) return '—';
-
-    try {
-      final dt = DateTime.parse(timestamp.replaceFirst(' ', 'T'));
-      final diff = DateTime.now().difference(dt);
-
-      if (diff.inSeconds < 60) return 'الآن';
-      if (diff.inMinutes < 60) return '${diff.inMinutes} دقيقة';
-      if (diff.inHours < 24) return '${diff.inHours} ساعة';
-      if (diff.inDays < 7) return '${diff.inDays} يوم';
-      if (diff.inDays < 30) return '${(diff.inDays / 7).floor()} أسبوع';
-      return '${dt.day}/${dt.month}/${dt.year}';
-    } catch (_) {
-      return timestamp;
-    }
-  }
-
-  Color _statusColor(String s) {
-    switch (s) {
-      case 'pending':
-        return AppColors.pending;
-      case 'confirmed':
-        return AppColors.confirmed;
-      case 'processing':
-        return AppColors.processing;
-      case 'delivered':
-        return AppColors.delivered;
-      case 'cancelled':
-        return AppColors.cancelled;
-      default:
-        return AppColors.textHint;
-    }
-  }
-
-  Color _statusColorRepair(String s) {
-    switch (s) {
-      case 'pending':
-        return AppColors.pending;
-      case 'in_progress':
-        return AppColors.processing;
-      case 'completed':
-        return AppColors.delivered;
-      case 'cancelled':
-        return AppColors.cancelled;
-      default:
-        return AppColors.textHint;
-    }
-  }
-
-  String _statusLabel(String s) {
-    switch (s) {
-      case 'pending':
-        return '⏳ انتظار';
-      case 'confirmed':
-        return '✅ مؤكد';
-      case 'processing':
-        return '🔧 معالجة';
-      case 'delivered':
-        return '📦 تم';
-      case 'cancelled':
-        return '❌ ملغي';
-      default:
-        return s;
-    }
-  }
-
-  String _statusLabelRepair(String s) {
-    switch (s) {
-      case 'pending':
-        return '⏳ انتظار';
-      case 'in_progress':
-        return '🔧 معالجة';
-      case 'completed':
-        return '✅ مكتمل';
-      case 'cancelled':
-        return '❌ ملغي';
-      default:
-        return s;
-    }
-  }
-
-  Color _typeColor(String type) {
-    switch (type) {
-      case 'product':
-        return AppColors.store;
-      case 'flexy':
-        return AppColors.flexy;
-      case 'delivery':
-        return const Color(0xFF26A69A);
-      case 'installment':
-        return const Color(0xFFBA68C8);
-      case 'repair':
-        return AppColors.repair;
-      default:
-        return AppColors.primary;
-    }
-  }
-
-  String _typeIcon(String type) {
-    switch (type) {
-      case 'product':
-        return '🛍️';
-      case 'flexy':
-        return '📱';
-      case 'delivery':
-        return '🚚';
-      case 'installment':
-        return '💰';
-      case 'repair':
-        return '🔧';
-      default:
-        return '📦';
-    }
-  }
-
-  String _typeLabel(String type) {
-    switch (type) {
-      case 'product':
-        return 'متجر';
-      case 'flexy':
-        return 'فليكسي';
-      case 'delivery':
-        return 'توصيل';
-      case 'installment':
-        return 'تقسيط';
-      case 'repair':
-        return 'صيانة';
-      default:
-        return type;
-    }
-  }
-
-  String _priorityIcon(String p) {
-    switch (p) {
-      case 'low':
-        return '🟢';
-      case 'normal':
-        return '🔵';
-      case 'high':
-        return '🟠';
-      case 'urgent':
-        return '🔴';
-      default:
-        return '🔵';
-    }
-  }
-
-  String _priorityLabel(String p) {
-    switch (p) {
-      case 'low':
-        return 'عادية';
-      case 'normal':
-        return 'عادي';
-      case 'high':
-        return 'عالية';
-      case 'urgent':
-        return 'عاجل';
-      default:
-        return p;
-    }
-  }
-
-  String _deviceIcon(String type) {
-    switch (type.toLowerCase()) {
-      case 'phone':
-      case 'mobile':
-        return '📱';
-      case 'laptop':
-      case 'computer':
-        return '💻';
-      case 'tablet':
-        return '📱';
-      default:
-        return '🔧';
-    }
-  }
-}
-
-// ============================================================
-// Models
-// ============================================================
-class _OrderTab {
-  final String key;
-  final String label;
-  final String icon;
-
-  const _OrderTab({
-    required this.key,
-    required this.label,
-    required this.icon,
-  });
-}
-
-class _DurationInfo {
-  final String text;
-  final Color color;
-  final bool showWarning;
-  final Color warningColor;
-
-  const _DurationInfo({
-    required this.text,
-    required this.color,
-    this.showWarning = false,
-    this.warningColor = AppColors.warning,
-  });
 }

@@ -1,0 +1,161 @@
+// lib/widgets/admin/draggable_repair_button.dart
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// ✅ زر عائم قابل للتحريك — لإضافة خدمة تصليح جديدة (للأدمن)
+/// ✅ v3.0 — Dark Mode كامل + تأثيرات محسّنة
+class DraggableRepairButton extends StatefulWidget {
+  final VoidCallback onTap;
+
+  const DraggableRepairButton({super.key, required this.onTap});
+
+  @override
+  State<DraggableRepairButton> createState() => _DraggableRepairButtonState();
+}
+
+class _DraggableRepairButtonState extends State<DraggableRepairButton> {
+  static const String _prefX = 'repair_add_btn_x';
+  static const String _prefY = 'repair_add_btn_y';
+
+  static const double _btnSize = 62;
+  static const double _padding = 12;
+
+  double? _x;
+  double? _y;
+  bool _initialized = false;
+  bool _dragging = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPosition();
+  }
+
+  Future<void> _loadPosition() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final x = prefs.getDouble(_prefX);
+      final y = prefs.getDouble(_prefY);
+
+      if (mounted) {
+        setState(() {
+          _x = x;
+          _y = y;
+          _initialized = true;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _initialized = true);
+    }
+  }
+
+  Future<void> _savePosition() async {
+    if (_x == null || _y == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble(_prefX, _x!);
+      await prefs.setDouble(_prefY, _y!);
+    } catch (_) {}
+  }
+
+  void _onPanStart(DragStartDetails details) {
+    setState(() => _dragging = true);
+    HapticFeedback.selectionClick();
+  }
+
+  void _onPanUpdate(DragUpdateDetails details, Size screenSize) {
+    setState(() {
+      _x = (_x ?? screenSize.width - _btnSize - _padding) + details.delta.dx;
+      _y = (_y ?? screenSize.height - 220) + details.delta.dy;
+
+      _x = _x!.clamp(_padding, screenSize.width - _btnSize - _padding);
+      _y = _y!.clamp(
+        _padding + 60,
+        screenSize.height - _btnSize - _padding - 40,
+      );
+    });
+  }
+
+  void _onPanEnd(DragEndDetails details) {
+    setState(() => _dragging = false);
+
+    final screenSize = MediaQuery.of(context).size;
+    final leftDist = _x ?? 0;
+    final rightDist = screenSize.width - (_x ?? 0) - _btnSize;
+    final snapToLeft = leftDist < rightDist;
+
+    setState(() {
+      _x = snapToLeft ? _padding : screenSize.width - _btnSize - _padding;
+    });
+
+    HapticFeedback.lightImpact();
+    _savePosition();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_initialized) return const SizedBox.shrink();
+
+    final screenSize = MediaQuery.of(context).size;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final x = _x ?? (screenSize.width - _btnSize - _padding);
+    final y = _y ?? (screenSize.height - 220);
+
+    // ✅ ألوان متكيفة مع الوضع
+    final gradientColors = isDark
+        ? const [Color(0xFF4DD0C1), Color(0xFF2AA89F)]
+        : const [Color(0xFF4ECDC4), Color(0xFF2AA89F)];
+
+    final shadowColor = isDark
+        ? const Color(0xFF4DD0C1)
+        : const Color(0xFF4ECDC4);
+
+    return Positioned(
+      left: x,
+      top: y,
+      child: GestureDetector(
+        onPanStart: _onPanStart,
+        onPanUpdate: (d) => _onPanUpdate(d, screenSize),
+        onPanEnd: _onPanEnd,
+        onTap: () {
+          HapticFeedback.mediumImpact();
+          widget.onTap();
+        },
+        child: AnimatedScale(
+          scale: _dragging ? 1.15 : 1.0,
+          duration: const Duration(milliseconds: 150),
+          curve: Curves.easeOut,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            width: _btnSize,
+            height: _btnSize,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: gradientColors,
+              ),
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: shadowColor.withValues(alpha: _dragging ? 0.65 : 0.45),
+                  blurRadius: _dragging ? 26 : 18,
+                  offset: const Offset(0, 6),
+                  spreadRadius: _dragging ? 4 : 0,
+                ),
+              ],
+              border: Border.all(
+                color: Colors.white.withValues(alpha: isDark ? 0.4 : 0.6),
+                width: 2,
+              ),
+            ),
+            child: const Icon(Icons.add_rounded, color: Colors.white, size: 30),
+          ),
+        ),
+      ),
+    );
+  }
+}

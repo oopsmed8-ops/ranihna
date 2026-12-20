@@ -244,6 +244,7 @@ class AppNotification {
         return const NotificationRoute.conversations();
 
       case NotificationType.order:
+        if (targetId != null) return NotificationRoute.order(targetId!);
         return const NotificationRoute.orders();
 
       case NotificationType.repair:
@@ -306,6 +307,7 @@ class NotificationRoute {
   const NotificationRoute.conversations()
       : this._(NotificationRouteType.conversations);
   const NotificationRoute.orders() : this._(NotificationRouteType.orders);
+  const NotificationRoute.order(int orderId) : this._(NotificationRouteType.order, orderId);
 
   bool get hasTarget => type != NotificationRouteType.none;
 }
@@ -316,4 +318,5 @@ enum NotificationRouteType {
   chat,
   conversations,
   orders,
+  order,
 }

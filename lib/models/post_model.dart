@@ -17,6 +17,13 @@ class PostModel {
   final Map<String, int> reactionsSummary;
   final String? userReaction;
 
+  // ✅ جديد
+  final bool isBookmarked;
+  final int repostsCount;
+  final int bookmarksCount;
+  final List<String> hashtags;
+  final Map<String, dynamic>? poll;
+
   PostModel({
     required this.id,
     required this.userId,
@@ -35,37 +42,43 @@ class PostModel {
     required this.reactionsCount,
     required this.reactionsSummary,
     this.userReaction,
+    this.isBookmarked = false,
+    this.repostsCount = 0,
+    this.bookmarksCount = 0,
+    this.hashtags = const [],
+    this.poll,
   });
 
   factory PostModel.fromJson(Map<String, dynamic> j) => PostModel(
-        id: j['id'] ?? 0,
-        userId: j['user_id'] ?? 0,
-        userName: j['user_name'] ?? '',
-        userAvatar: j['user_avatar'] ?? '',
-        userVerified: j['user_verified'] == 1 || j['user_verified'] == true,
-        content: j['content'] ?? '',
-        visibility: j['visibility'] ?? 'public',
-        locationName: j['location_name'],
-        latitude: (j['latitude'] is num)
-            ? (j['latitude'] as num).toDouble()
-            : null,
-        longitude: (j['longitude'] is num)
-            ? (j['longitude'] as num).toDouble()
-            : null,
-        isPinned: j['is_pinned'] == 1 || j['is_pinned'] == true,
+        id: _toInt(j['id']),
+        userId: _toInt(j['user_id']),
+        userName: j['user_name']?.toString() ?? '',
+        userAvatar: j['user_avatar']?.toString() ?? '',
+        userVerified: _toBool(j['user_verified']),
+        content: j['content']?.toString() ?? '',
+        visibility: j['visibility']?.toString() ?? 'public',
+        locationName: j['location_name']?.toString(),
+        latitude: _toDouble(j['latitude']),
+        longitude: _toDouble(j['longitude']),
+        isPinned: _toBool(j['is_pinned']),
         createdAt: j['created_at']?.toString() ?? '',
         media: ((j['media'] as List?) ?? [])
-            .map((e) => PostMedia.fromJson(Map<String, dynamic>.from(e as Map)))
+            .map((e) =>
+                PostMedia.fromJson(Map<String, dynamic>.from(e as Map)))
             .toList(),
-        commentsCount: j['comments_count'] ?? 0,
-        reactionsCount: j['reactions_count'] ?? 0,
-        reactionsSummary: Map<String, int>.from(
-          (j['reactions_summary'] as Map?)?.map(
-                (k, v) => MapEntry(k.toString(), (v is num) ? v.toInt() : 0),
-              ) ??
-              {},
-        ),
-        userReaction: j['user_reaction'],
+        commentsCount: _toInt(j['comments_count']),
+        reactionsCount: _toInt(j['reactions_count']),
+        reactionsSummary: _mapInt(j['reactions_summary']),
+        userReaction: j['user_reaction']?.toString(),
+        isBookmarked: _toBool(j['is_bookmarked']),
+        repostsCount: _toInt(j['reposts_count']),
+        bookmarksCount: _toInt(j['bookmarks_count']),
+        hashtags: ((j['hashtags'] as List?) ?? [])
+            .map((e) => e.toString())
+            .toList(),
+        poll: j['poll'] is Map
+            ? Map<String, dynamic>.from(j['poll'] as Map)
+            : null,
       );
 
   PostModel copyWith({
@@ -74,6 +87,8 @@ class PostModel {
     Map<String, int>? reactionsSummary,
     String? userReaction,
     bool clearUserReaction = false,
+    bool? isBookmarked,
+    int? repostsCount,
   }) =>
       PostModel(
         id: id,
@@ -94,6 +109,11 @@ class PostModel {
         reactionsSummary: reactionsSummary ?? this.reactionsSummary,
         userReaction:
             clearUserReaction ? null : (userReaction ?? this.userReaction),
+        isBookmarked: isBookmarked ?? this.isBookmarked,
+        repostsCount: repostsCount ?? this.repostsCount,
+        bookmarksCount: bookmarksCount,
+        hashtags: hashtags,
+        poll: poll,
       );
 
   String get timeAgo {
@@ -117,11 +137,39 @@ class PostModel {
       ..sort((a, b) => b.value.compareTo(a.value));
     return sorted.first.key;
   }
+
+  static int _toInt(dynamic v) {
+    if (v is int) return v;
+    if (v is num) return v.toInt();
+    return int.tryParse(v?.toString() ?? '') ?? 0;
+  }
+
+  static double? _toDouble(dynamic v) {
+    if (v == null) return null;
+    if (v is num) return v.toDouble();
+    return double.tryParse(v.toString());
+  }
+
+  static bool _toBool(dynamic v) {
+    if (v is bool) return v;
+    if (v is int) return v == 1;
+    if (v is num) return v != 0;
+    final s = v?.toString().toLowerCase() ?? '';
+    return s == 'true' || s == '1';
+  }
+
+  static Map<String, int> _mapInt(dynamic v) {
+    if (v is! Map) return {};
+    return v.map((k, val) => MapEntry(
+          k.toString(),
+          val is num ? val.toInt() : int.tryParse(val.toString()) ?? 0,
+        ));
+  }
 }
 
 class PostMedia {
   final int id;
-  final String mediaType; // image | video | audio
+  final String mediaType;
   final String fileUrl;
   final String? thumbnailUrl;
   final int fileSize;
@@ -139,13 +187,13 @@ class PostMedia {
   });
 
   factory PostMedia.fromJson(Map<String, dynamic> j) => PostMedia(
-        id: j['id'] ?? 0,
-        mediaType: j['media_type'] ?? 'image',
-        fileUrl: j['file_url'] ?? '',
-        thumbnailUrl: j['thumbnail_url'],
-        fileSize: j['file_size'] ?? 0,
-        durationSeconds: j['duration_seconds'] ?? 0,
-        displayOrder: j['display_order'] ?? 0,
+        id: PostModel._toInt(j['id']),
+        mediaType: j['media_type']?.toString() ?? 'image',
+        fileUrl: j['file_url']?.toString() ?? '',
+        thumbnailUrl: j['thumbnail_url']?.toString(),
+        fileSize: PostModel._toInt(j['file_size']),
+        durationSeconds: PostModel._toInt(j['duration_seconds']),
+        displayOrder: PostModel._toInt(j['display_order']),
       );
 
   bool get isImage => mediaType == 'image';

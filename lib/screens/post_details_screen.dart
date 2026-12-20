@@ -7,7 +7,9 @@ import '../widgets/common/app_error.dart';
 import '../widgets/common/app_loader.dart';
 import '../widgets/social/comment_section.dart';
 import '../widgets/social/post_card.dart';
+import '../core/localized_text.dart';
 
+import 'package:test_flutter/widgets/common/safe_row.dart';
 class PostDetailsScreen extends StatefulWidget {
   final int postId;
 
@@ -49,9 +51,9 @@ class _PostDetailsScreenState extends State<PostDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('📝 المنشور'),
+        title: const LText('📝 المنشور'),
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
       ),
@@ -105,7 +107,7 @@ class _PostDetailsScreenState extends State<PostDetailsScreen> {
               children: [
                 Padding(
                   padding: const EdgeInsets.all(12),
-                  child: Row(
+                  child: SafeRow(
                     children: [
                       const Icon(Icons.chat_bubble_rounded,
                           color: AppColors.primary, size: 20),
