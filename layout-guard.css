@@ -1,0 +1,5 @@
+
+.brand-copy{display:block;min-width:0;line-height:1.25}
+.brand-copy b,.brand-copy small{display:block;white-space:nowrap}
+.brand-mark{flex:0 0 auto}
+.brand-mark img{display:block;width:100%;height:100%;object-fit:cover}

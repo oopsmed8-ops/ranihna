@@ -1,0 +1,30 @@
+/* Rani Hna — app download card (home) + sidebar shortcut */
+.app-download{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:24px;margin:22px 0;padding:26px 30px;border-radius:22px;color:#fff;overflow:hidden;background:linear-gradient(118deg,#0D47A1 0%,#14609e 58%,#006D77 100%);box-shadow:0 10px 30px rgba(13,71,161,.18)}
+.app-download:before{content:'';position:absolute;inset-inline-end:-60px;top:-70px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(0,229,255,.28),transparent 70%);pointer-events:none}
+.app-download-copy{position:relative;z-index:1;min-width:0}
+.app-download .eyebrow{display:inline-block;margin:0 0 6px;color:#9fe9f3;font-size:11px;font-weight:700;letter-spacing:.02em}
+.app-download h2{margin:0 0 6px;font-size:21px;line-height:1.45;color:#fff}
+.app-download p{margin:0 0 16px;color:#d3e4f1;font-size:13px;line-height:1.8;max-width:560px}
+.app-download-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.app-dl-btn{display:inline-flex;align-items:center;gap:9px;padding:12px 22px;border-radius:13px;background:#fff;color:#0D47A1;font-weight:800;font-size:14px;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.18);transition:transform .15s ease,box-shadow .15s ease}
+.app-dl-btn:hover,.app-dl-btn:focus-visible{transform:translateY(-2px);box-shadow:0 10px 24px rgba(0,0,0,.24);outline:0}
+.app-dl-btn svg{width:20px;height:20px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.app-dl-alt{color:#cfe6f5;font-size:12px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.app-dl-alt:hover{color:#fff}
+.app-download-note{display:block;margin-top:12px;color:#a9c4d8;font-size:11px;line-height:1.8}
+.app-download-visual{position:relative;z-index:1;width:104px;height:104px;border-radius:28px;display:grid;place-items:center;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22)}
+.app-download-visual img{width:78px;height:78px;border-radius:22px;object-fit:cover;box-shadow:0 10px 26px rgba(0,0,0,.28)}
+.sidebar-app{display:flex;align-items:center;gap:11px;margin-top:12px;padding:13px 14px;border-radius:15px;text-decoration:none;color:#fff;background:linear-gradient(120deg,#0D47A1,#006D77);box-shadow:0 6px 16px rgba(13,71,161,.2);transition:transform .15s ease}
+.sidebar-app:hover,.sidebar-app:focus-visible{transform:translateY(-2px);outline:0}
+.sidebar-app svg{width:22px;height:22px;flex:0 0 auto;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sidebar-app span{display:grid;gap:2px;min-width:0}
+.sidebar-app b{font-size:12px;color:#fff!important}
+.sidebar-app small{font-size:10px;color:#cfe6f5!important;line-height:1.5}
+@media (max-width:760px){
+  .app-download{grid-template-columns:minmax(0,1fr);padding:22px 20px;gap:16px;border-radius:18px}
+  .app-download-visual{display:none}
+  .app-download h2{font-size:18px}
+  .app-dl-btn{width:100%;justify-content:center}
+  .app-download-actions{flex-direction:column;align-items:stretch;text-align:center}
+}
+@media (prefers-reduced-motion:reduce){.app-dl-btn,.sidebar-app{transition:none}}
